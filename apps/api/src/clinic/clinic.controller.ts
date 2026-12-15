@@ -61,7 +61,7 @@ export class ClinicController {
         tx.service.findMany({ where: { tenantId: t.tenantId }, orderBy: { createdAt: 'asc' } }),
       ]);
       return {
-        tenant: { id: tenant.id, slug: tenant.slug, clinicCode: tenant.clinicCode, name: { ar: tenant.nameAr, en: tenant.nameEn }, status: tenant.status, timezone: tenant.timezone, currency: tenant.currency, brandPrimary: tenant.brandPrimary, brandSecondary: tenant.brandSecondary, background: tenant.publicBackground ?? '#F8F7F4', logoUrl: tenant.logoUrl, setupCompleted: !!tenant.setupCompletedAt },
+        tenant: { id: tenant.id, slug: tenant.slug, clinicCode: tenant.clinicCode, name: { ar: tenant.nameAr, en: tenant.nameEn }, status: tenant.status, timezone: tenant.timezone, currency: tenant.currency, brandPrimary: tenant.brandPrimary, brandSecondary: tenant.brandSecondary, background: tenant.publicBackground ?? '#FFFFFF', logoUrl: tenant.logoUrl, setupCompleted: !!tenant.setupCompletedAt },
         settings,
         branches: branches.map((b) => ({ id: b.id, name: { ar: b.nameAr, en: b.nameEn }, address: b.address, phone: b.phone, isActive: b.isActive, isPublic: b.isPublic })),
         doctors: doctors.map((d) => ({

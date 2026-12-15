@@ -365,6 +365,35 @@ describe('Administration', () => {
   });
 });
 
+describe('Platform owner can turn the verification code off for their own account', () => {
+  it('needs password and a current code; doctors cannot; next sign-in is password only', async () => {
+    const { resetEnvCache } = await import('../src/config/env');
+    const { hotp, base32Decode, counterAt } = await import('../src/auth/totp');
+    process.env.MFA_ENFORCED = 'true';
+    resetEnvCache();
+    try {
+      const first = await api(app).post('/v1/auth/staff/login').send({ email: 'saas@test.local', password: PASSWORD });
+      expect(first.body.mfaEnrollmentRequired).toBe(true);
+      const setup = await api(app).post('/v1/auth/mfa/setup').send({ setupToken: first.body.setupToken });
+      const secret = base32Decode(setup.body.secret);
+      const ok = await api(app).post('/v1/auth/mfa/enable').send({ setupToken: first.body.setupToken, code: hotp(secret, counterAt()) });
+      const h = { authorization: `Bearer ${ok.body.accessToken}` };
+      expect((await api(app).post('/v1/auth/mfa/disable').set(h).send({ password: 'wrong-password-1' , code: hotp(secret, counterAt() + 1) })).status).toBe(401);
+      expect((await api(app).post('/v1/auth/mfa/disable').set(h).send({ password: PASSWORD })).status).toBe(401);
+      const off = await api(app).post('/v1/auth/mfa/disable').set(h).send({ password: PASSWORD, code: hotp(secret, counterAt() + 1) });
+      expect(off.body.mfaEnabled).toBe(false);
+      const again = await api(app).post('/v1/auth/staff/login').send({ email: 'saas@test.local', password: PASSWORD });
+      expect(again.body.accessToken).toBeDefined();
+      // A clinic owner (not the platform owner) cannot opt out.
+      const own = await api(app).post('/v1/auth/mfa/disable').set(auth(A.ownerToken, A.tenantId)).send({ password: PASSWORD });
+      expect(own.body.error.code).toBe('MFA_REQUIRED_FOR_ROLE');
+    } finally {
+      process.env.MFA_ENFORCED = 'false';
+      resetEnvCache();
+    }
+  });
+});
+
 describe('MFA for privileged staff', () => {
   it('forces enrolment, then requires a valid, non-replayed TOTP code', async () => {
     const { resetEnvCache } = await import('../src/config/env');

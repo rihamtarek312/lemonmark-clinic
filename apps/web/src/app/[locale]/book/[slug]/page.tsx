@@ -137,7 +137,7 @@ export default function BookingPage({ params }: { params: Promise<{ slug: string
             <div>
               <p className="font-semibold">{pick(doctor.name, locale)}</p>
               <p className="text-sm opacity-70">{pick(doctor.title, locale)}</p>
-              {doctor.credentials.length > 0 && <p className="mt-1 text-xs text-[var(--site-gold)]">{doctor.credentials.map((c) => pick(c, locale).split(' — ')[0]).join(' · ')}</p>}
+              {doctor.credentials.length > 0 && <p className="mt-1 hidden text-xs text-[var(--site-gold)] sm:block">{doctor.credentials.map((c) => pick(c, locale).split(' — ')[0]).join(' · ')}</p>}
             </div>
             {siteFor(slug) && <ChevronLeft className="ms-auto size-5 opacity-40 ltr:rotate-180" aria-hidden />}
           </Link>

@@ -150,6 +150,7 @@ model User {
   platformRole  PlatformRole       @default(NONE)
   mfaSecret     String? // encrypted TOTP secret (Phase 1 backlog: enforce for privileged roles)
   mfaEnabled    Boolean            @default(false)
+  mfaOptOut     Boolean            @default(false) // platform owner turned 2FA off for their own account
   isActive      Boolean            @default(true)
   lastLoginAt   DateTime?          @db.Timestamptz(3)
   createdAt     DateTime           @default(now()) @db.Timestamptz(3)

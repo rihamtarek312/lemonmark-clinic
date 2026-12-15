@@ -15,6 +15,7 @@ import { mfaEnforced } from '../config/env';
 
 const StaffLogin = z.object({ email: z.string().email().toLowerCase(), password: z.string().min(1).max(200), totp: z.string().regex(/^\d{6}$/).optional() });
 const MfaSetup = z.object({ setupToken: z.string().min(20) });
+const MfaDisable = z.object({ password: z.string().min(1).max(200), code: z.string().regex(/^\d{6}$/).optional() });
 const MfaEnable = z.object({ setupToken: z.string().min(20), code: z.string().regex(/^\d{6}$/) });
 const Refresh = z.object({ refreshToken: z.string().min(20) });
 const OtpRequest = z.object({ phone: zPhone });
@@ -100,6 +101,29 @@ export class AuthController {
     const user = await this.db.user.findUniqueOrThrow({ where: { id: userId } });
     await this.db.asSystem((tx) => this.audit.record(tx, { tenantId: null, actor: { kind: 'staff', userId, platformRole: user.platformRole }, action: 'auth.mfa_enabled', entityType: 'User', entityId: userId, ip: ipOf(req) }));
     return this.completeLogin(userId, user.platformRole, req);
+  }
+
+  /**
+   * The platform owner can turn the verification code off for their own account only.
+   * Requires the password and a current code; doctors and other required roles cannot.
+   */
+  @StaffAny()
+  @ApiBearerAuth()
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @Post('mfa/disable')
+  @HttpCode(200)
+  @ApiZodBody(MfaDisable)
+  async mfaDisable(@CurrentPrincipal() p: Principal, @ZBody(MfaDisable) b: z.infer<typeof MfaDisable>, @Req() req: AuthedRequest) {
+    if (p.kind !== 'staff') throw Forbidden();
+    const user = await this.db.user.findUniqueOrThrow({ where: { id: p.userId } });
+    if (user.platformRole !== 'SAAS_OWNER') throw new AppError('MFA_REQUIRED_FOR_ROLE', 'Two-factor login is required for this account', 403);
+    if (!(await argon2.verify(user.passwordHash, b.password).catch(() => false))) throw new AppError('INVALID_CREDENTIALS', 'Password is incorrect', 401);
+    if (user.mfaEnabled) await this.mfa.verifyLogin(user.id, user.mfaSecret, b.code ?? '');
+    await this.db.asSystem(async (tx) => {
+      await tx.user.update({ where: { id: user.id }, data: { mfaEnabled: false, mfaSecret: null, mfaOptOut: true } });
+      await this.audit.record(tx, { tenantId: null, actor: p, action: 'auth.mfa_disabled', entityType: 'User', entityId: user.id, ip: ipOf(req) });
+    });
+    return { mfaEnabled: false };
   }
 
   /** Voluntary enrolment for any signed-in staff member. */

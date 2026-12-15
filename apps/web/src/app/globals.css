@@ -1,10 +1,10 @@
 @import 'tailwindcss';
-@import '@fontsource/inter/400.css';
-@import '@fontsource/inter/500.css';
-@import '@fontsource/inter/600.css';
-@import '@fontsource/ibm-plex-sans-arabic/arabic-400.css';
-@import '@fontsource/ibm-plex-sans-arabic/arabic-500.css';
-@import '@fontsource/ibm-plex-sans-arabic/arabic-600.css';
+@import '@fontsource/outfit/latin-400.css';
+@import '@fontsource/outfit/latin-500.css';
+@import '@fontsource/outfit/latin-600.css';
+@import '@fontsource/alexandria/arabic-400.css';
+@import '@fontsource/alexandria/arabic-500.css';
+@import '@fontsource/alexandria/arabic-600.css';
 
 /*
  * Design tokens (see docs/DESIGN_SYSTEM.md). Tenant branding overrides --brand-* at runtime.
@@ -12,7 +12,7 @@
 :root {
   --brand-primary: #183e38;
   --brand-secondary: #789b8c;
-  --brand-canvas: #f8f7f4;
+  --brand-canvas: #ffffff;
 }
 
 @theme inline {
@@ -26,16 +26,17 @@
   --color-ink: color-mix(in srgb, var(--brand-primary) 35%, #1b1b1b);
   --color-muted: color-mix(in srgb, var(--brand-primary) 18%, #5e5e5e);
   --color-subtle: color-mix(in srgb, var(--brand-primary) 12%, #8c8c8c);
-  --color-line: color-mix(in srgb, var(--brand-primary) 8%, #e3e1dc);
-  --color-line-strong: color-mix(in srgb, var(--brand-primary) 12%, #d2d0c9);
+  --color-line: color-mix(in srgb, var(--brand-primary) 6%, #e6e7ea);
+  --color-line-strong: color-mix(in srgb, var(--brand-primary) 10%, #d3d5da);
   --color-danger: #a8402f;
   --color-danger-soft: #f6e7e3;
   --color-warning: #8a5a12;
   --color-warning-soft: #f6efe0;
   --color-info-soft: #e8eef2;
 
-  --font-sans: 'Inter', 'IBM Plex Sans Arabic', ui-sans-serif, system-ui, sans-serif;
-  --font-arabic: 'IBM Plex Sans Arabic', 'Inter', ui-sans-serif, system-ui, sans-serif;
+  /* Outfit for Latin (as on the doctor's own site), Alexandria for Arabic. */
+  --font-sans: 'Outfit', 'Alexandria', ui-sans-serif, system-ui, sans-serif;
+  --font-arabic: 'Alexandria', 'Outfit', ui-sans-serif, system-ui, sans-serif;
 
   --radius-sm: 4px;
   --radius-md: 6px;

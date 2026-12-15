@@ -25,8 +25,9 @@ export class MfaService {
     return this.db.asSystem(async (tx) => {
       const u = await tx.user.findUniqueOrThrow({
         where: { id: userId },
-        select: { platformRole: true, memberships: { where: { isActive: true }, select: { role: { select: { key: true, permissions: true } } } } },
+        select: { platformRole: true, mfaOptOut: true, memberships: { where: { isActive: true }, select: { role: { select: { key: true, permissions: true } } } } },
       });
+      if (u.mfaOptOut && u.platformRole === 'SAAS_OWNER') return false;
       return u.platformRole === 'SAAS_OWNER' || u.memberships.some((m) => MFA_ROLE_KEYS.includes(m.role.key) || m.role.permissions.some((p) => PRIVILEGED_PERMISSIONS.includes(p)));
     });
   }
@@ -60,7 +61,7 @@ export class MfaService {
     const counter = verifyTotp(openSecret(sealed), code);
     if (counter === null) throw new AppError('MFA_INVALID', 'The code is incorrect', 401);
     await this.redis.set(`mfa:last:${userId}`, String(counter), 'EX', 120);
-    await this.db.user.update({ where: { id: userId }, data: { mfaSecret: sealed, mfaEnabled: true } });
+    await this.db.user.update({ where: { id: userId }, data: { mfaSecret: sealed, mfaEnabled: true, mfaOptOut: false } });
     await this.redis.del(`mfa:pending:${userId}`, `mfa:attempts:${userId}`);
   }
 

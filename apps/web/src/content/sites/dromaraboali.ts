@@ -9,7 +9,7 @@ export type SiteContent = typeof dromaraboali;
 const T = (ar: string, en: string): BilingualText => ({ ar, en });
 
 export const dromaraboali = {
-  theme: { ink: '#1C2C4E', gold: '#D69A45', bg: '#FAF6EF', soft: '#F1E9DC', blush: '#EBD3D8' },
+  theme: { ink: '#1C2C4E', gold: '#D69A45', bg: '#FFFFFF', soft: '#F4F5F8' },
   name: T('د. عمر أبو علي', 'Dr. Omar Aboali'),
   tagline: T('الخصوبة وصحة المرأة', 'Fertility & Women’s Health'),
   photo: '/clinics/dromaraboali/dr-omar.jpg',

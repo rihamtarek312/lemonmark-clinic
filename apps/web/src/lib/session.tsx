@@ -17,6 +17,7 @@ export interface StaffProfile {
   email: string;
   fullName: string;
   platformRole: string;
+  mfaEnabled?: boolean;
   memberships: Membership[];
 }
 export interface Catalog {

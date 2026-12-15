@@ -105,7 +105,7 @@ export function StaffShell({ children }: { children: React.ReactNode }) {
               ))}
             </select>
           )}
-          <p className="truncate px-1 text-xs text-muted" title={s.profile.email}>{s.profile.fullName}</p>
+          <Link href={`/${locale}/account`} className="block truncate rounded px-1 text-xs text-muted hover:text-ink" title={s.profile.email}>{s.profile.fullName} · {locale === 'ar' ? 'أمان الحساب' : 'Security'}</Link>
           <div className="mt-2 flex items-center justify-between">
             <LocaleSwitch className="px-1.5" />
             <button onClick={s.logout} className="inline-flex h-8 items-center gap-1.5 rounded-md px-2 text-[13px] text-muted hover:bg-soft hover:text-ink">
