@@ -36,7 +36,7 @@ async function main() {
     // Demo reset only: bypass immutability triggers (superuser, this transaction only).
     await db.$transaction(async (tx) => {
       await tx.$executeRawUnsafe(`SET LOCAL session_replication_role = replica`);
-      for (const table of ['PrescriptionItem', 'Prescription', 'Diagnosis', 'LabResult', 'LabOrder', 'UltrasoundRecord', 'Encounter', 'MedicalHistoryVersion', 'QueueEvent', 'QueueTicket', 'QueueDay', 'WaitingListEntry', 'Appointment', 'Notification', 'Consent', 'AuditLog', 'Patient', 'ScheduleException', 'DoctorSchedule', 'DoctorService', 'Doctor', 'Service', 'TenantMembership', 'Role', 'Branch', 'FeatureFlag', 'Subscription', 'TenantSettings', 'TenantDomain']) {
+      for (const table of ['CryoRecord', 'EmbryoTransfer', 'Embryo', 'EggRetrieval', 'FollicleScan', 'IvfMedication', 'IvfCycle', 'DeliveryRecord', 'PregnancyScheduleItem', 'AntenatalVisit', 'Pregnancy', 'PrescriptionItem', 'Prescription', 'Diagnosis', 'LabResult', 'LabOrder', 'UltrasoundRecord', 'Encounter', 'MedicalHistoryVersion', 'QueueEvent', 'QueueTicket', 'QueueDay', 'WaitingListEntry', 'Appointment', 'Notification', 'Consent', 'AuditLog', 'Patient', 'ScheduleException', 'DoctorSchedule', 'DoctorService', 'Doctor', 'Service', 'TenantMembership', 'Role', 'Branch', 'FeatureFlag', 'Subscription', 'TenantSettings', 'TenantDomain']) {
         await tx.$executeRawUnsafe(`DELETE FROM "${table}" WHERE "tenantId" = $1::uuid`, t);
       }
       await tx.tenant.delete({ where: { id: t } });
@@ -82,6 +82,7 @@ async function main() {
     { email: 'nurse@clinic.demo', fullName: 'Nurse (demo)', role: 'NURSE' },
     { email: 'accountant@clinic.demo', fullName: 'Accountant (demo)', role: 'ACCOUNTANT' },
     { email: 'marketing@clinic.demo', fullName: 'Marketing (demo)', role: 'MARKETING_MANAGER' },
+    { email: 'embryology@clinic.demo', fullName: 'Embryologist (demo)', role: 'EMBRYOLOGIST' },
   ];
   const memberships: Record<string, string> = {};
   for (const s of staff) {
@@ -212,9 +213,34 @@ async function main() {
     await db.labResult.create({ data: { tenantId: T, patientId: pt.id, testName: 'Hemoglobin', value: String(11 + (i % 3)), unit: 'g/dL', referenceRange: '12–16', takenAt: visitDay.toJSDate(), visibleToPatient: i % 2 === 0, recordedByUserId: drUser.id } });
   }
 
+  // Synthetic pregnancy (patient 9) and IVF cycle (patient 10).
+  const eddDemo = now.plus({ weeks: 26 }).toISODate()!;
+  const preg = await db.pregnancy.create({
+    data: {
+      tenantId: T, patientId: patients[8].id, lmp: new Date(`${now.minus({ weeks: 14 }).toISODate()}T00:00:00Z`),
+      eddConfirmed: new Date(`${eddDemo}T00:00:00Z`), eddSource: 'ULTRASOUND', eddConfirmedBy: drUser.id, eddConfirmedAt: new Date(),
+      visibleToPatient: true, createdByUserId: drUser.id,
+    },
+  });
+  for (const w of [8, 12]) {
+    await db.antenatalVisit.create({ data: { tenantId: T, pregnancyId: preg.id, visitDate: new Date(`${now.minus({ weeks: 14 - w }).toISODate()}T00:00:00Z`), gaWeeks: w, gaDays: 0, bpSystolic: 112, bpDiastolic: 72, weightKg: 64, fetalHeartRate: w >= 12 ? 156 : null, recordedByUserId: drUser.id } });
+  }
+  await db.pregnancyScheduleItem.createMany({ data: [
+    { tenantId: T, pregnancyId: preg.id, title: 'Anomaly scan (demo)', dueDate: new Date(`${now.plus({ weeks: 6 }).toISODate()}T00:00:00Z`) },
+    { tenantId: T, pregnancyId: preg.id, title: 'Glucose test (demo)', dueDate: new Date(`${now.plus({ weeks: 12 }).toISODate()}T00:00:00Z`) },
+  ] });
+  const cyc = await db.ivfCycle.create({
+    data: {
+      tenantId: T, patientId: patients[9].id, cycleNumber: 1, treatmentType: 'ICSI', status: 'STIMULATION', startDate: new Date(`${now.minus({ days: 6 }).toISODate()}T00:00:00Z`),
+      partnerConsentOnFile: true, protocolName: 'Antagonist (demo)', protocolApprovedBy: drUser.id, protocolApprovedAt: new Date(), visibleToPatient: true, createdByUserId: drUser.id,
+    },
+  });
+  await db.ivfMedication.create({ data: { tenantId: T, cycleId: cyc.id, drugName: 'Demo FSH', dose: 'As prescribed (demo)', timeOfDay: '20:00', startDate: new Date(`${now.minus({ days: 6 }).toISODate()}T00:00:00Z`), approvedByUserId: drUser.id } });
+  await db.follicleScan.create({ data: { tenantId: T, cycleId: cyc.id, scanDate: new Date(`${now.minus({ days: 1 }).toISODate()}T00:00:00Z`), cycleDay: 8, endometriumMm: 8.5, rightFollicles: [12, 13.5, 14], leftFollicles: [11, 12.5], recordedByUserId: drUser.id } });
+
   console.log('Seeded demo tenant "demo-clinic" (clinic code DEMO26) with synthetic data.');
   console.log('Demo staff logins (password = SEED_DEMO_PASSWORD): ' + staff.map((s) => s.email).join(', ') + ', owner@platform.demo');
-  console.log('Not yet seeded: pregnancy, IVF cycles, invoices/payments, CRM leads.');
+  console.log('Not yet seeded: invoices/payments, CRM leads.');
 }
 
 main()

@@ -5,6 +5,8 @@ import { useRouter } from 'next/navigation';
 import { AlertTriangle, Plus, Stethoscope } from 'lucide-react';
 import { PERMISSIONS as P } from '@lm/shared';
 import type { Chart, History } from '@/components/clinical/types';
+import { PregnancyTab } from '@/components/clinical/pregnancy-tab';
+import { IvfTab } from '@/components/clinical/ivf-tab';
 import { Toggle, useSubmit } from '@/components/admin/forms';
 import { Badge, Button, EmptyState, ErrorNote, Field, Input, Panel, PanelHeader, Select, Skeleton, Table, Td, Th } from '@/components/ui/primitives';
 import { Dialog, DialogContent } from '@/components/ui/dialog';
@@ -13,7 +15,7 @@ import { useSession } from '@/lib/session';
 import { useAsync } from '@/lib/use-async';
 import { ageOf, clinicLocalToIso, cn, pick, todayIn } from '@/lib/utils';
 
-type Tab = 'overview' | 'visits' | 'rx' | 'labs' | 'us';
+type Tab = 'overview' | 'visits' | 'rx' | 'labs' | 'us' | 'preg' | 'ivf';
 
 const Textarea = (p: React.TextareaHTMLAttributes<HTMLTextAreaElement>) => (
   <textarea {...p} className={cn('min-h-20 w-full rounded-md border border-line-strong bg-surface px-3 py-2 text-sm focus:border-secondary focus:outline-none', p.className)} />
@@ -151,7 +153,7 @@ export default function PatientChart({ params }: { params: Promise<{ id: string 
       </div>
 
       <div className="mb-4 flex gap-1 overflow-x-auto border-b border-line" role="tablist">
-        {([['overview', t.clinical.background], ['visits', t.clinical.visits], ['rx', t.clinical.prescriptions], ['labs', t.clinical.labs], ['us', t.clinical.ultrasound]] as [Tab, string][]).map(([k, label]) => (
+        {([['overview', t.clinical.background], ['visits', t.clinical.visits], ['rx', t.clinical.prescriptions], ['labs', t.clinical.labs], ['us', t.clinical.ultrasound], ['preg', t.preg.tab], ['ivf', t.ivf.tab]] as [Tab, string][]).map(([k, label]) => (
           <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={cn('-mb-px whitespace-nowrap border-b-2 border-transparent px-3 py-2 text-sm text-muted', tab === k && 'border-primary font-medium text-ink')}>{label}</button>
         ))}
       </div>
@@ -238,6 +240,9 @@ export default function PatientChart({ params }: { params: Promise<{ id: string 
           ))}
         </div>
       )}
+
+      {tab === 'preg' && <PregnancyTab patientId={id} canWrite={write} />}
+      {tab === 'ivf' && <IvfTab patientId={id} />}
 
       <Dialog open={!!dialog} onOpenChange={(o) => !o && setDialog(null)}>
         {dialog && (

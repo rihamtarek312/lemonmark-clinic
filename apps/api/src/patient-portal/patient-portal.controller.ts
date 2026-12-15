@@ -9,7 +9,8 @@ import { QueueService } from '../queue/queue.service';
 import { AuditService } from '../audit/audit.service';
 import { AppError, Forbidden, NotFound } from '../common/errors';
 import { createPatient } from '../patients/patients.controller';
-import { localDate } from '../common/time';
+import { fromDateOnly, localDate } from '../common/time';
+import { gestationalAge } from '../specialty/pregnancy.controller';
 
 const Join = z
   .object({ clinicCode: z.string().trim().min(4).max(12).optional(), slug: z.string().trim().min(2).max(80).optional(), fullName: z.string().trim().min(2).max(120), dateOfBirth: zDate.optional() })
@@ -160,6 +161,51 @@ export class PatientPortalController {
         prescriptions: prescriptions.map((r) => ({ id: r.id, issuedAt: r.issuedAt, notes: r.notes, items: r.items, doctor: { ar: r.encounter.doctor.nameAr, en: r.encounter.doctor.nameEn } })),
         labs, ultrasounds,
       };
+    });
+  }
+
+  /** Pregnancy tracker: only the clinician-confirmed EDD and items the doctor chose to share. */
+  @PatientAuth()
+  @ApiHeader({ name: 'X-Tenant-Id', required: true })
+  @Get('pregnancy')
+  pregnancy(@CurrentTenant() t: TenantContext) {
+    return this.db.withTenant(t.tenantId, async (tx) => {
+      const enabled = await tx.featureFlag.findFirst({ where: { tenantId: t.tenantId, key: 'pregnancy', enabled: true } });
+      if (!enabled) return { enabled: false, pregnancy: null };
+      const preg = await tx.pregnancy.findFirst({
+        where: { tenantId: t.tenantId, patientId: t.patientId!, status: 'ACTIVE', visibleToPatient: true },
+        include: { schedule: { where: { done: false }, orderBy: { dueDate: 'asc' } }, visits: { orderBy: { visitDate: 'desc' }, select: { visitDate: true, gaWeeks: true, gaDays: true } } },
+      });
+      if (!preg) return { enabled: true, pregnancy: null };
+      return { enabled: true, pregnancy: {
+        eddConfirmed: preg.eddConfirmed ? fromDateOnly(preg.eddConfirmed) : null,
+        gestationalAge: gestationalAge(preg.eddConfirmed),
+        upcoming: preg.schedule.map((s) => ({ title: s.title, dueDate: fromDateOnly(s.dueDate) })),
+        visits: preg.visits.map((v) => ({ date: fromDateOnly(v.visitDate), gaWeeks: v.gaWeeks, gaDays: v.gaDays })),
+      } };
+    });
+  }
+
+  /** IVF journey: cycle stage, the clinician-approved medication schedule and test date — no lab details. */
+  @PatientAuth()
+  @ApiHeader({ name: 'X-Tenant-Id', required: true })
+  @Get('ivf')
+  ivf(@CurrentTenant() t: TenantContext) {
+    return this.db.withTenant(t.tenantId, async (tx) => {
+      const enabled = await tx.featureFlag.findFirst({ where: { tenantId: t.tenantId, key: 'ivf', enabled: true } });
+      if (!enabled) return { enabled: false, cycle: null };
+      const c = await tx.ivfCycle.findFirst({
+        where: { tenantId: t.tenantId, patientId: t.patientId!, visibleToPatient: true, status: { notIn: ['CANCELLED'] } },
+        orderBy: { cycleNumber: 'desc' },
+        include: { medications: { where: { active: true }, orderBy: { startDate: 'asc' } } },
+      });
+      if (!c) return { enabled: true, cycle: null };
+      return { enabled: true, cycle: {
+        cycleNumber: c.cycleNumber, treatmentType: c.treatmentType, status: c.status,
+        startDate: c.startDate ? fromDateOnly(c.startDate) : null,
+        triggerAt: c.triggerAt, betaHcgDate: c.betaHcgDate ? fromDateOnly(c.betaHcgDate) : null,
+        medications: c.medications.map((m) => ({ drugName: m.drugName, dose: m.dose, route: m.route, timeOfDay: m.timeOfDay, startDate: fromDateOnly(m.startDate), endDate: m.endDate ? fromDateOnly(m.endDate) : null, instructions: m.instructions })),
+      } };
     });
   }
 

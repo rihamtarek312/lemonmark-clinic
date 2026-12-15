@@ -18,6 +18,7 @@ export const PERMISSIONS = {
   QUEUE_CONTROL: 'queue.control',
   CLINICAL_READ: 'clinical.read',
   CLINICAL_WRITE: 'clinical.write',
+  IVF_LAB_WRITE: 'ivf.lab.write',
   FINANCE_READ: 'finance.read',
   FINANCE_MANAGE: 'finance.manage',
   CRM_MANAGE: 'crm.manage',
@@ -52,7 +53,7 @@ export const DEFAULT_ROLES: Record<string, { nameEn: string; nameAr: string; per
   EMBRYOLOGIST: {
     nameEn: 'Embryologist',
     nameAr: 'أخصائي أجنة',
-    permissions: [P.PATIENT_DEMOGRAPHICS_READ, P.CLINICAL_READ],
+    permissions: [P.PATIENT_DEMOGRAPHICS_READ, P.CLINICAL_READ, P.IVF_LAB_WRITE],
   },
   RECEPTIONIST: {
     nameEn: 'Receptionist',

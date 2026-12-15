@@ -345,6 +345,8 @@ model Patient {
   encounters       Encounter[]
   labResults       LabResult[]
   ultrasounds      UltrasoundRecord[]
+  pregnancies      Pregnancy[]
+  ivfCycles        IvfCycle[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, mrn])
@@ -732,4 +734,259 @@ model UltrasoundRecord {
   encounter        Encounter? @relation(fields: [tenantId, encounterId], references: [tenantId, id], onDelete: Restrict)
 
   @@index([tenantId, patientId, performedAt])
+}
+
+// ───────────────────────────── Pregnancy module ─────────────────────────────
+// The system may display an LMP-based EDD *suggestion*; only a clinician-confirmed EDD is used.
+// All calculations must be validated by qualified clinicians before production use (docs/SECURITY.md).
+
+enum PregnancyStatus {
+  ACTIVE
+  DELIVERED
+  ENDED // miscarriage, termination, loss to follow-up — detail in outcome (clinician-entered)
+}
+
+model Pregnancy {
+  id                 String           @id @default(uuid()) @db.Uuid
+  tenantId           String           @db.Uuid
+  patientId          String           @db.Uuid
+  status             PregnancyStatus  @default(ACTIVE)
+  lmp                DateTime?        @db.Date
+  eddConfirmed       DateTime?        @db.Date
+  eddSource          String? // LMP | ULTRASOUND | IVF_TRANSFER | OTHER
+  eddConfirmedBy     String?          @db.Uuid
+  eddConfirmedAt     DateTime?        @db.Timestamptz(3)
+  riskNotes          String?
+  outcome            String?
+  endedAt            DateTime?        @db.Date
+  visibleToPatient   Boolean          @default(false)
+  createdByUserId    String           @db.Uuid
+  createdAt          DateTime         @default(now()) @db.Timestamptz(3)
+  updatedAt          DateTime         @updatedAt @db.Timestamptz(3)
+  patient            Patient          @relation(fields: [tenantId, patientId], references: [tenantId, id], onDelete: Restrict)
+  visits             AntenatalVisit[]
+  schedule           PregnancyScheduleItem[]
+  delivery           DeliveryRecord?
+
+  @@unique([tenantId, id])
+  @@index([tenantId, patientId])
+}
+
+model AntenatalVisit {
+  id               String    @id @default(uuid()) @db.Uuid
+  tenantId         String    @db.Uuid
+  pregnancyId      String    @db.Uuid
+  phase            String    @default("ANTENATAL") // ANTENATAL | POSTPARTUM
+  visitDate        DateTime  @db.Date
+  gaWeeks          Int?
+  gaDays           Int?
+  bpSystolic       Int?
+  bpDiastolic      Int?
+  weightKg         Decimal?  @db.Decimal(5, 1)
+  fundalHeightCm   Decimal?  @db.Decimal(4, 1)
+  fetalHeartRate   Int?
+  presentation     String?
+  urineProtein     String?
+  notes            String?
+  recordedByUserId String    @db.Uuid
+  createdAt        DateTime  @default(now()) @db.Timestamptz(3)
+  pregnancy        Pregnancy @relation(fields: [tenantId, pregnancyId], references: [tenantId, id], onDelete: Restrict)
+
+  @@index([tenantId, pregnancyId, visitDate])
+}
+
+/** Follow-up schedule defined by the doctor (no automatic protocol). */
+model PregnancyScheduleItem {
+  id          String    @id @default(uuid()) @db.Uuid
+  tenantId    String    @db.Uuid
+  pregnancyId String    @db.Uuid
+  title       String
+  dueDate     DateTime  @db.Date
+  done        Boolean   @default(false)
+  pregnancy   Pregnancy @relation(fields: [tenantId, pregnancyId], references: [tenantId, id], onDelete: Cascade)
+
+  @@index([tenantId, pregnancyId, dueDate])
+}
+
+model DeliveryRecord {
+  id               String    @id @default(uuid()) @db.Uuid
+  tenantId         String    @db.Uuid
+  pregnancyId      String    @db.Uuid
+  deliveryDate     DateTime  @db.Timestamptz(3)
+  mode             String // SVD | CS | ASSISTED | OTHER
+  gestationWeeks   Int?
+  babies           Json // [{ sex, weightGrams, apgar1, apgar5, notes }]
+  complications    String?
+  notes            String?
+  recordedByUserId String    @db.Uuid
+  createdAt        DateTime  @default(now()) @db.Timestamptz(3)
+  pregnancy        Pregnancy @relation(fields: [tenantId, pregnancyId], references: [tenantId, id], onDelete: Restrict)
+
+  @@unique([tenantId, pregnancyId])
+}
+
+// ───────────────────────────── IVF module ─────────────────────────────
+// Medication doses and clinical decisions are entered/approved by clinicians only.
+// Embryology lab records carry performer + independent witness (two different users).
+// Full witnessing/chain-of-custody workflows require specialist validation before clinical use.
+
+enum IvfCycleStatus {
+  PLANNED
+  STIMULATION
+  TRIGGERED
+  RETRIEVED
+  FERTILIZATION
+  TRANSFERRED
+  FREEZE_ALL
+  PREGNANCY_TEST
+  COMPLETED
+  CANCELLED
+}
+
+model IvfCycle {
+  id                   String           @id @default(uuid()) @db.Uuid
+  tenantId             String           @db.Uuid
+  patientId            String           @db.Uuid
+  cycleNumber          Int
+  treatmentType        String // ICSI | IVF | FET | IUI
+  status               IvfCycleStatus   @default(PLANNED)
+  startDate            DateTime?        @db.Date
+  partnerName          String?
+  partnerConsentOnFile Boolean          @default(false)
+  protocolName         String?
+  protocolNotes        String?
+  protocolApprovedBy   String?          @db.Uuid
+  protocolApprovedAt   DateTime?        @db.Timestamptz(3)
+  triggerAt            DateTime?        @db.Timestamptz(3)
+  triggerDrug          String?
+  triggerDose          String?
+  betaHcgDate          DateTime?        @db.Date
+  betaHcgValue         String?
+  outcome              String? // clinician-entered
+  visibleToPatient     Boolean          @default(false)
+  createdByUserId      String           @db.Uuid
+  createdAt            DateTime         @default(now()) @db.Timestamptz(3)
+  updatedAt            DateTime         @updatedAt @db.Timestamptz(3)
+  patient              Patient          @relation(fields: [tenantId, patientId], references: [tenantId, id], onDelete: Restrict)
+  medications          IvfMedication[]
+  scans                FollicleScan[]
+  retrieval            EggRetrieval?
+  embryos              Embryo[]
+  transfers            EmbryoTransfer[]
+  cryo                 CryoRecord[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, patientId, cycleNumber])
+}
+
+model IvfMedication {
+  id               String   @id @default(uuid()) @db.Uuid
+  tenantId         String   @db.Uuid
+  cycleId          String   @db.Uuid
+  drugName         String
+  dose             String // typed by the clinician; never calculated
+  route            String?
+  timeOfDay        String?
+  startDate        DateTime @db.Date
+  endDate          DateTime? @db.Date
+  instructions     String?
+  active           Boolean  @default(true)
+  approvedByUserId String   @db.Uuid
+  createdAt        DateTime @default(now()) @db.Timestamptz(3)
+  cycle            IvfCycle @relation(fields: [tenantId, cycleId], references: [tenantId, id], onDelete: Restrict)
+
+  @@index([tenantId, cycleId])
+}
+
+model FollicleScan {
+  id               String   @id @default(uuid()) @db.Uuid
+  tenantId         String   @db.Uuid
+  cycleId          String   @db.Uuid
+  scanDate         DateTime @db.Date
+  cycleDay         Int?
+  endometriumMm    Decimal? @db.Decimal(4, 1)
+  rightFollicles   Decimal[] @db.Decimal(4, 1)
+  leftFollicles    Decimal[] @db.Decimal(4, 1)
+  e2               String?
+  lh               String?
+  p4               String?
+  notes            String?
+  recordedByUserId String   @db.Uuid
+  createdAt        DateTime @default(now()) @db.Timestamptz(3)
+  cycle            IvfCycle @relation(fields: [tenantId, cycleId], references: [tenantId, id], onDelete: Restrict)
+
+  @@index([tenantId, cycleId, scanDate])
+}
+
+model EggRetrieval {
+  id                String   @id @default(uuid()) @db.Uuid
+  tenantId          String   @db.Uuid
+  cycleId           String   @db.Uuid
+  retrievedAt       DateTime @db.Timestamptz(3)
+  oocytesTotal      Int
+  mii               Int?
+  mi                Int?
+  gv                Int?
+  notes             String?
+  performedByUserId String   @db.Uuid
+  witnessedByUserId String   @db.Uuid
+  createdAt         DateTime @default(now()) @db.Timestamptz(3)
+  cycle             IvfCycle @relation(fields: [tenantId, cycleId], references: [tenantId, id], onDelete: Restrict)
+
+  @@unique([tenantId, cycleId])
+}
+
+model Embryo {
+  id                  String   @id @default(uuid()) @db.Uuid
+  tenantId            String   @db.Uuid
+  cycleId             String   @db.Uuid
+  label               String
+  fertilizationMethod String? // IVF | ICSI
+  day                 Int?
+  grade               String? // entered by the embryologist
+  status              String   @default("DEVELOPING") // DEVELOPING | TRANSFERRED | FROZEN | DISCARDED | ARRESTED
+  notes               String?
+  updatedByUserId     String   @db.Uuid
+  createdAt           DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt           DateTime @updatedAt @db.Timestamptz(3)
+  cycle               IvfCycle @relation(fields: [tenantId, cycleId], references: [tenantId, id], onDelete: Restrict)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, cycleId, label])
+}
+
+model EmbryoTransfer {
+  id                String   @id @default(uuid()) @db.Uuid
+  tenantId          String   @db.Uuid
+  cycleId           String   @db.Uuid
+  transferAt        DateTime @db.Timestamptz(3)
+  embryoIds         String[] @db.Uuid
+  notes             String?
+  performedByUserId String   @db.Uuid
+  witnessedByUserId String   @db.Uuid
+  createdAt         DateTime @default(now()) @db.Timestamptz(3)
+  cycle             IvfCycle @relation(fields: [tenantId, cycleId], references: [tenantId, id], onDelete: Restrict)
+
+  @@index([tenantId, cycleId])
+}
+
+model CryoRecord {
+  id                String   @id @default(uuid()) @db.Uuid
+  tenantId          String   @db.Uuid
+  cycleId           String   @db.Uuid
+  embryoId          String?  @db.Uuid
+  specimen          String // EMBRYO | OOCYTE | SPERM
+  frozenAt          DateTime @db.Timestamptz(3)
+  tank              String
+  canister          String?
+  straw             String
+  position          String?
+  status            String   @default("STORED") // STORED | THAWED | DISCARDED
+  notes             String?
+  performedByUserId String   @db.Uuid
+  witnessedByUserId String   @db.Uuid
+  createdAt         DateTime @default(now()) @db.Timestamptz(3)
+  cycle             IvfCycle @relation(fields: [tenantId, cycleId], references: [tenantId, id], onDelete: Restrict)
+
+  @@index([tenantId, cycleId])
 }

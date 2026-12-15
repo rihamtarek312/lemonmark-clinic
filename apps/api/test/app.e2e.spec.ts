@@ -487,3 +487,61 @@ describe('Electronic medical record', () => {
     expect(chart.body.history.allergies).toEqual(['Penicillin', 'Latex']);
   });
 });
+
+describe('Pregnancy and IVF modules', () => {
+  it('are gated by subscription modules and enforce clinician confirmation, witnessing and consent', async () => {
+    const h = auth(A.ownerToken, A.tenantId);
+    const tok = await patientLogin('+201099999080');
+    const joined = await api(app).post('/v1/me/clinics/join').set(auth(tok)).send({ clinicCode: A.clinicCode, fullName: 'Specialty Patient' });
+    const pid = joined.body.patient.id;
+
+    // Clinic A's plan has only booking + queue.
+    expect((await api(app).post(`/v1/clinical/patients/${pid}/pregnancies`).set(h).send({})).body.error.code).toBe('MODULE_DISABLED');
+    await api(app).patch(`/v1/platform/tenants/${A.tenantId}/modules`).set(auth(saas)).send({ modules: ['booking', 'queue', 'emr', 'pregnancy', 'ivf'] });
+
+    // Pregnancy: LMP gives only a suggestion; GA appears once a clinician confirms the EDD.
+    const lmp = DateTime.now().minus({ weeks: 10 }).toISODate()!;
+    const preg = await api(app).post(`/v1/clinical/patients/${pid}/pregnancies`).set(h).send({ lmp });
+    expect(preg.status).toBe(201);
+    expect(preg.body.eddSuggestedFromLmp).toBeTruthy();
+    expect(preg.body.gestationalAge).toBeNull();
+    expect((await api(app).patch(`/v1/clinical/pregnancies/${preg.body.id}`).set(h).send({ eddConfirmed: preg.body.eddSuggestedFromLmp })).body.error.code).toBe('EDD_SOURCE_REQUIRED');
+    const conf = await api(app).patch(`/v1/clinical/pregnancies/${preg.body.id}`).set(h).send({ eddConfirmed: preg.body.eddSuggestedFromLmp, eddSource: 'LMP' });
+    expect(conf.body.gestationalAge.weeks).toBe(10);
+    const visit = await api(app).post(`/v1/clinical/pregnancies/${preg.body.id}/visits`).set(h).send({ visitDate: DateTime.now().toISODate(), bpSystolic: 110, bpDiastolic: 70 });
+    expect(visit.body.gaWeeks).toBe(10);
+    expect((await api(app).post(`/v1/clinical/patients/${pid}/pregnancies`).set(h).send({})).body.error.code).toBe('ACTIVE_PREGNANCY_EXISTS');
+    expect((await api(app).get('/v1/me/pregnancy').set(auth(tok, A.tenantId))).body.pregnancy).toBeNull();
+    await api(app).patch(`/v1/clinical/pregnancies/${preg.body.id}`).set(h).send({ visibleToPatient: true });
+    expect((await api(app).get('/v1/me/pregnancy').set(auth(tok, A.tenantId))).body.pregnancy.gestationalAge.weeks).toBe(10);
+
+    // IVF: protocol approval and consent gates; witnessed lab steps.
+    const cyc = await api(app).post(`/v1/ivf/patients/${pid}/cycles`).set(h).send({ treatmentType: 'ICSI' });
+    expect(cyc.body.cycleNumber).toBe(1);
+    expect((await api(app).patch(`/v1/ivf/cycles/${cyc.body.id}`).set(h).send({ status: 'STIMULATION' })).body.error.code).toBe('PROTOCOL_NOT_APPROVED');
+    await api(app).patch(`/v1/ivf/cycles/${cyc.body.id}`).set(h).send({ protocolName: 'Antagonist', approveProtocol: true });
+    expect((await api(app).patch(`/v1/ivf/cycles/${cyc.body.id}`).set(h).send({ status: 'STIMULATION' })).body.error.code).toBe('CONSENT_REQUIRED');
+    expect((await api(app).patch(`/v1/ivf/cycles/${cyc.body.id}`).set(h).send({ status: 'STIMULATION', partnerConsentOnFile: true })).status).toBe(200);
+    expect((await api(app).post(`/v1/ivf/cycles/${cyc.body.id}/medications`).set(h).send({ drugName: 'Drug X', dose: '150 IU', startDate: DateTime.now().toISODate() })).status).toBe(201);
+    expect((await api(app).post(`/v1/ivf/cycles/${cyc.body.id}/medications`).set(auth(A.receptionToken, A.tenantId)).send({ drugName: 'Drug X', dose: '150 IU', startDate: DateTime.now().toISODate() })).status).toBe(403);
+
+    const me = (await api(app).get('/v1/auth/me').set(auth(A.ownerToken))).body.id;
+    const self = await api(app).post(`/v1/ivf/cycles/${cyc.body.id}/retrieval`).set(h).send({ retrievedAt: new Date().toISOString(), oocytesTotal: 8, mii: 6, witnessedByUserId: me });
+    expect(self.body.error.code).toBe('WITNESS_REQUIRED');
+    const witnesses = (await api(app).get('/v1/ivf/witnesses').set(h)).body as { userId: string }[];
+    const other = witnesses.find((w) => w.userId !== me)!;
+    expect(other).toBeDefined();
+    expect((await api(app).post(`/v1/ivf/cycles/${cyc.body.id}/retrieval`).set(h).send({ retrievedAt: new Date().toISOString(), oocytesTotal: 8, mii: 9, witnessedByUserId: other.userId })).body.error.code).toBe('COUNTS_INVALID');
+    expect((await api(app).post(`/v1/ivf/cycles/${cyc.body.id}/retrieval`).set(h).send({ retrievedAt: new Date().toISOString(), oocytesTotal: 8, mii: 6, witnessedByUserId: other.userId })).status).toBe(201);
+    const e1 = await api(app).post(`/v1/ivf/cycles/${cyc.body.id}/embryos`).set(h).send({ label: 'E1', fertilizationMethod: 'ICSI', day: 5, grade: '4AA' });
+    expect((await api(app).post(`/v1/ivf/cycles/${cyc.body.id}/embryos`).set(h).send({ label: 'E1' })).body.error.code).toBe('LABEL_TAKEN');
+    expect((await api(app).post(`/v1/ivf/cycles/${cyc.body.id}/transfers`).set(h).send({ transferAt: new Date().toISOString(), embryoIds: [e1.body.id], witnessedByUserId: other.userId })).status).toBe(201);
+    expect((await api(app).post(`/v1/ivf/cycles/${cyc.body.id}/transfers`).set(h).send({ transferAt: new Date().toISOString(), embryoIds: [e1.body.id], witnessedByUserId: other.userId })).body.error.code).toBe('EMBRYO_UNAVAILABLE');
+
+    await api(app).patch(`/v1/ivf/cycles/${cyc.body.id}`).set(h).send({ visibleToPatient: true });
+    const journey = await api(app).get('/v1/me/ivf').set(auth(tok, A.tenantId));
+    expect(journey.body.cycle.status).toBe('TRANSFERRED');
+    expect(journey.body.cycle.medications[0].dose).toBe('150 IU');
+    expect(JSON.stringify(journey.body)).not.toMatch(/4AA|oocytes|grade/);
+  });
+});

@@ -12,6 +12,8 @@ export default function Home() {
   const { t, locale, clinic, pick } = useApp();
   const appts = useLoad(() => api<{ upcoming: AppointmentView[] }>('/me/appointments', { tenantId: clinic?.tenantId }), [clinic?.tenantId]);
   const next = appts.data?.upcoming[0];
+  const preg = useLoad(() => api<{ pregnancy: { gestationalAge: { weeks: number; days: number } | null } | null }>('/me/pregnancy', { tenantId: clinic?.tenantId }).catch(() => null), [clinic?.tenantId]);
+  const ivf = useLoad(() => api<{ cycle: { status: string; cycleNumber: number } | null }>('/me/ivf', { tenantId: clinic?.tenantId }).catch(() => null), [clinic?.tenantId]);
 
   return (
     <Screen>
@@ -32,6 +34,23 @@ export default function Home() {
       ) : (
         <Panel style={{ padding: space(4) }}><T color={colors.muted}>{t.app.noUpcoming}</T></Panel>
       )}
+
+      {preg.data?.pregnancy ? (
+        <Pressable accessibilityRole="button" onPress={() => router.push('/pregnancy')}>
+          <Panel style={{ padding: space(4), flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+            <T weight="medium">{t.preg.tab}</T>
+            <T weight="semibold" color={colors.primary}>{preg.data.pregnancy.gestationalAge ? `${preg.data.pregnancy.gestationalAge.weeks}${t.preg.weeksShort} ${preg.data.pregnancy.gestationalAge.days}${t.preg.daysShort}` : '—'}</T>
+          </Panel>
+        </Pressable>
+      ) : null}
+      {ivf.data?.cycle ? (
+        <Pressable accessibilityRole="button" onPress={() => router.push('/ivf')}>
+          <Panel style={{ padding: space(4), flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+            <T weight="medium">{t.ivf.tab}</T>
+            <Badge tone="primary" label={`${t.ivf.cycle} ${ivf.data.cycle.cycleNumber}`} />
+          </Panel>
+        </Pressable>
+      ) : null}
 
       <Button title={t.app.bookNow} onPress={() => router.push('/book')} />
       {next && next.status === 'CHECKED_IN' ? <Button variant="secondary" title={t.queue.title} onPress={() => router.push('/(tabs)/queue')} /> : null}
