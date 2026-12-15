@@ -24,6 +24,7 @@ export default function ClinicSettingsPage() {
       bookingWindowDays: String(st?.bookingWindowDays ?? 30), minBookingNoticeMinutes: String(st?.minBookingNoticeMinutes ?? 60),
       cancellationNoticeHours: String(st?.cancellationNoticeHours ?? 12), slotIntervalMinutes: String(st?.slotIntervalMinutes ?? 15),
       queueNotifyAhead: String(st?.queueNotifyAhead ?? 2),
+      publicBookingRequests: st?.publicBookingRequests ? '1' : '',
     });
   }, [catalog]);
 
@@ -43,6 +44,7 @@ export default function ClinicSettingsPage() {
               nameAr: f.nameAr, nameEn: f.nameEn, brandPrimary: f.brandPrimary, brandSecondary: f.brandSecondary,
               bookingWindowDays: num('bookingWindowDays'), minBookingNoticeMinutes: num('minBookingNoticeMinutes'),
               cancellationNoticeHours: num('cancellationNoticeHours'), slotIntervalMinutes: num('slotIntervalMinutes'), queueNotifyAhead: num('queueNotifyAhead'),
+              publicBookingRequests: f.publicBookingRequests === '1',
             } }))) await reloadCatalog();
           }}
         >
@@ -72,6 +74,13 @@ export default function ClinicSettingsPage() {
                   {[5, 10, 15, 20, 30, 45, 60].map((m) => <option key={m} value={m}>{m}</option>)}
                 </Select>
               </Field>
+              <div className="sm:col-span-2">
+                <Toggle
+                  checked={f.publicBookingRequests === '1'}
+                  onChange={(v) => setF({ ...f, publicBookingRequests: v ? '1' : '' })}
+                  label={locale === 'ar' ? 'الحجز من الموقع بدون كود SMS (الاستقبال يأكد الحجز بالتليفون)' : 'Website booking without SMS code (reception confirms by phone)'}
+                />
+              </div>
             </div>
           </Panel>
           {s.error && <ErrorNote message={s.error} />}

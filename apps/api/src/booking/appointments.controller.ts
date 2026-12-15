@@ -53,6 +53,14 @@ export class AppointmentsController {
     return this.appts.book(t.tenantId, b, p, { staff: true });
   }
 
+  /** Reception confirms a website request after calling the patient. */
+  @Staff(P.APPOINTMENT_MANAGE)
+  @Post(':id/confirm')
+  @HttpCode(200)
+  confirm(@CurrentTenant() t: TenantContext, @CurrentPrincipal() p: Principal, @Param('id', ParseUUIDPipe) id: string) {
+    return this.appts.confirm(t.tenantId, id, p);
+  }
+
   @Staff(P.APPOINTMENT_MANAGE)
   @Post(':id/cancel')
   @HttpCode(200)

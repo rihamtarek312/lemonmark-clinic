@@ -31,6 +31,7 @@ const SettingsIn = z.object({
   bookingWindowDays: z.number().int().min(1).max(365).optional(), minBookingNoticeMinutes: z.number().int().min(0).max(10080).optional(),
   cancellationNoticeHours: z.number().int().min(0).max(168).optional(), queueNotifyAhead: z.number().int().min(0).max(20).optional(),
   slotIntervalMinutes: z.number().int().min(5).max(120).optional(),
+  publicBookingRequests: z.boolean().optional(),
 });
 const StaffIn = z.object({
   email: z.string().email().toLowerCase(), fullName: z.string().min(2).max(120), roleKey: z.string().min(2).max(40),

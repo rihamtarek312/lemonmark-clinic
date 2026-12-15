@@ -10,7 +10,7 @@ import { errorMessage, useI18n } from '@/lib/i18n';
 import { useAsync } from '@/lib/use-async';
 import { addDays, cn, fmtDate, fmtMoney, fmtNumber, fmtTime, pick, todayIn } from '@/lib/utils';
 
-type Step = 'choose' | 'time' | 'phone' | 'code' | 'details' | 'review' | 'done';
+type Step = 'choose' | 'time' | 'phone' | 'code' | 'details' | 'review' | 'request' | 'done' | 'requested';
 
 export default function BookingPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = use(params);
@@ -32,6 +32,8 @@ export default function BookingPage({ params }: { params: Promise<{ slug: string
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [result, setResult] = useState<AppointmentView | null>(null);
+  const [requested, setRequested] = useState<{ reference: string; startAt: string } | null>(null);
+  const [hp, setHp] = useState('');
   const days = useMemo(() => Array.from({ length: 14 }, (_, i) => addDays(todayIn(), i)), []);
 
   const b = branchId || clinic.data?.branches[0]?.id || '';
@@ -94,11 +96,28 @@ export default function BookingPage({ params }: { params: Promise<{ slug: string
     }
   });
 
+  const sendRequest = () => run(async () => {
+    try {
+      const r = await apiFetch<{ reference: string; startAt: string }>(`/public/clinics/${slug}/booking-requests`, {
+        method: 'POST', kind: null,
+        body: { branchId: b, doctorId: d, serviceId: service!.id, startAt: slot!.startAt, fullName, phone, website: hp || undefined },
+      });
+      setRequested(r);
+      setStep('requested');
+    } catch (e) {
+      if (e instanceof ApiError && (e.code === 'SLOT_TAKEN' || e.code === 'SLOT_UNAVAILABLE')) {
+        setSlot(null);
+        setStep('time');
+      }
+      throw e;
+    }
+  });
+
   if (clinic.error) return <main className="p-8"><EmptyState title={t.common.error} /></main>;
 
   const steps: Step[] = ['choose', 'time', 'phone', 'review'];
-  const stepIndex = Math.max(0, steps.indexOf(step === 'code' ? 'phone' : step === 'details' ? 'phone' : step));
-  const back: Partial<Record<Step, Step>> = { time: 'choose', phone: 'time', code: 'phone', details: 'phone', review: 'time' };
+  const stepIndex = Math.max(0, steps.indexOf(step === 'code' || step === 'details' ? 'phone' : step === 'request' ? 'review' : step));
+  const back: Partial<Record<Step, Step>> = { time: 'choose', phone: 'time', code: 'phone', details: 'phone', review: 'time', request: 'time' };
 
   return (
     <main className="min-h-dvh">
@@ -109,7 +128,7 @@ export default function BookingPage({ params }: { params: Promise<{ slug: string
         </div>
       </header>
       <div className="mx-auto max-w-2xl px-4 py-8">
-        {step !== 'done' && (
+        {step !== 'done' && step !== 'requested' && (
           <>
             <h1 className="text-xl font-semibold">{t.booking.title}</h1>
             <ol className="mt-4 flex gap-1.5" aria-label="Progress">
@@ -178,7 +197,7 @@ export default function BookingPage({ params }: { params: Promise<{ slug: string
               <DateStrip days={days} value={date} onChange={(x) => { setDate(x); setSlot(null); }} />
               <SlotGrid slots={slots.data} loading={slots.loading} error={!!slots.error} value={slot?.startAt ?? null} onChange={setSlot} onRetry={slots.reload} />
               {err && <ErrorNote message={err} />}
-              <Button size="lg" className="w-full" disabled={!slot} onClick={() => { setErr(null); setStep('phone'); }}>{t.common.next}</Button>
+              <Button size="lg" className="w-full" disabled={!slot} onClick={() => { setErr(null); setStep(clinic.data?.bookingRequests ? 'request' : 'phone'); }}>{t.common.next}</Button>
             </div>
           )}
 
@@ -236,6 +255,40 @@ export default function BookingPage({ params }: { params: Promise<{ slug: string
               <Field label={t.booking.notes} htmlFor="notes"><Input id="notes" maxLength={300} value={notes} onChange={(e) => setNotes(e.target.value)} /></Field>
               {err && <ErrorNote message={err} />}
               <Button size="lg" className="w-full" loading={busy} onClick={confirm}>{t.booking.confirmBooking}</Button>
+            </div>
+          )}
+
+          {step === 'request' && service && slot && (
+            <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); void sendRequest(); }}>
+              <dl className="divide-y divide-line rounded-lg border border-line bg-surface text-sm">
+                <div className="flex justify-between gap-4 px-4 py-3"><dt className="text-muted">{t.booking.doctor}</dt><dd className="text-end">{pick(doctor?.name, locale)}</dd></div>
+                <div className="flex justify-between gap-4 px-4 py-3"><dt className="text-muted">{t.booking.service}</dt><dd className="text-end">{pick(service.name, locale)}</dd></div>
+                <div className="flex justify-between gap-4 px-4 py-3"><dt className="text-muted">{t.booking.date}</dt><dd>{fmtDate(date, locale)} · <span className="tabular">{fmtTime(slot.startAt, locale)}</span></dd></div>
+                <div className="flex justify-between gap-4 px-4 py-3"><dt className="text-muted">{t.booking.price}</dt><dd className="tabular">{fmtMoney(service.priceEgp, locale)}</dd></div>
+              </dl>
+              <Field label={t.booking.fullName} htmlFor="rname"><Input id="rname" required minLength={3} autoComplete="name" value={fullName} onChange={(e) => setFullName(e.target.value)} /></Field>
+              <Field label={t.auth.phone} htmlFor="rphone" hint={locale === 'ar' ? 'مصر: 01xxxxxxxxx — من خارج مصر: ابدئي بـ + وكود الدولة' : 'Egypt: 01xxxxxxxxx — outside Egypt: start with + and country code'}>
+                <Input id="rphone" inputMode="tel" autoComplete="tel" dir="ltr" required value={phone} onChange={(e) => setPhone(e.target.value)} />
+              </Field>
+              <div aria-hidden className="absolute -left-[9999px] h-0 w-0 overflow-hidden">
+                <label htmlFor="website">Website</label>
+                <input id="website" tabIndex={-1} autoComplete="off" value={hp} onChange={(e) => setHp(e.target.value)} />
+              </div>
+              <p className="text-xs text-muted">{locale === 'ar' ? 'الدفع في العيادة. هنتصل بيكي على الرقم ده لتأكيد الميعاد.' : 'Pay at the clinic. We will call this number to confirm your appointment.'}</p>
+              {err && <ErrorNote message={err} />}
+              <Button type="submit" size="lg" className="w-full" loading={busy}>{locale === 'ar' ? 'إرسال طلب الحجز' : 'Send booking request'}</Button>
+            </form>
+          )}
+
+          {step === 'requested' && requested && (
+            <div className="pt-6 text-center">
+              <CheckCircle2 className="mx-auto size-10 text-primary" aria-hidden />
+              <h1 className="mt-4 text-xl font-semibold">{locale === 'ar' ? 'تم استلام طلب الحجز' : 'Booking request received'}</h1>
+              <p className="mt-2 text-sm text-muted">{locale === 'ar' ? 'هنتصل بيكي قريب لتأكيد الميعاد.' : 'We will call you shortly to confirm.'}</p>
+              <p className="mt-6 text-xs text-muted">{t.booking.reference}</p>
+              <p className="tabular mt-1 text-2xl font-semibold tracking-wide" dir="ltr">{requested.reference}</p>
+              <p className="mt-4 text-sm">{fmtDate(date, locale)} · <span className="tabular">{fmtTime(requested.startAt, locale)}</span></p>
+              <p className="mt-1 text-sm text-muted">{pick(doctor?.name, locale)}</p>
             </div>
           )}
 

@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { CalendarPlus, LogIn, Receipt } from 'lucide-react';
+import { CalendarPlus, LogIn, PhoneCall, Receipt } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { PERMISSIONS as P, type AppointmentView, type StaffQueueView } from '@lm/shared';
 import { PageHeader } from '@/components/staff/shell';
@@ -64,6 +64,19 @@ export default function ReceptionPage() {
     setActionError(null);
     try {
       await api(`/queue/check-in/${a.id}`, { method: 'POST' });
+      await appts.reload();
+    } catch (e) {
+      setActionError(e instanceof ApiError ? errorMessage(e.code, t) : t.common.error);
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function confirmBooking(a: AppointmentView) {
+    setBusy(a.id);
+    setActionError(null);
+    try {
+      await api(`/appointments/${a.id}/confirm`, { method: 'POST' });
       await appts.reload();
     } catch (e) {
       setActionError(e instanceof ApiError ? errorMessage(e.code, t) : t.common.error);
@@ -170,6 +183,11 @@ export default function ReceptionPage() {
                       {['BOOKED', 'CONFIRMED'].includes(a.status) && can(P.QUEUE_OPERATE) && (
                         <Button size="sm" variant="secondary" onClick={() => checkIn(a)} loading={busy === a.id}>
                           <LogIn className="rtl:rotate-180" aria-hidden />{t.queue.checkIn}
+                        </Button>
+                      )}
+                      {a.status === 'BOOKED' && a.source === 'WEBSITE' && can(P.APPOINTMENT_MANAGE) && (
+                        <Button size="sm" variant="soft" onClick={() => confirmBooking(a)} loading={busy === a.id}>
+                          <PhoneCall aria-hidden />{locale === 'ar' ? 'تأكيد بعد الاتصال' : 'Confirm after call'}
                         </Button>
                       )}
                       {['CHECKED_IN', 'COMPLETED'].includes(a.status) && can(P.BILLING_COLLECT) && (

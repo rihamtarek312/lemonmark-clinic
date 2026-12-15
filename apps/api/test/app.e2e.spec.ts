@@ -650,3 +650,22 @@ describe('CRM', () => {
     expect((await api(app).get(`/v1/clinical/patients/${joined.body.patient.id}/chart`).set(mk)).status).toBe(403);
   });
 });
+
+describe('Website booking requests (no SMS)', () => {
+  it('are off by default, then create an unconfirmed booking without revealing the patient file', async () => {
+    const svc = (await api(app).get(`/v1/public/clinics/${A.slug}/services`)).body[0];
+    const s = (await slots(A, tomorrow()))[44];
+    const body = { branchId: A.branchId, doctorId: A.doctorId, serviceId: svc?.id ?? A.serviceId, startAt: s.startAt, fullName: 'Web Visitor', phone: '+218912345678' };
+    expect((await api(app).post(`/v1/public/clinics/${A.slug}/booking-requests`).send(body)).body.error.code).toBe('BOOKING_REQUESTS_DISABLED');
+    await api(app).patch('/v1/clinic/settings').set(auth(A.ownerToken, A.tenantId)).send({ publicBookingRequests: true });
+    expect((await api(app).get(`/v1/public/clinics/${A.slug}`)).body.bookingRequests).toBe(true);
+    const r = await api(app).post(`/v1/public/clinics/${A.slug}/booking-requests`).send(body);
+    expect(r.status).toBe(201);
+    expect(r.body.status).toBe('BOOKED');
+    expect(Object.keys(r.body).sort()).toEqual(['reference', 'startAt', 'status']);
+    // Same slot again is refused; Libyan number was stored in E.164.
+    expect((await api(app).post(`/v1/public/clinics/${A.slug}/booking-requests`).send({ ...body, phone: '00218912345679' })).status).toBe(409);
+    const list = await api(app).get('/v1/patients').set(auth(A.receptionToken, A.tenantId)).query({ q: 'Web Visitor' });
+    expect(list.body.items?.[0]?.phone ?? list.body[0]?.phone).toBe('+218912345678');
+  });
+});

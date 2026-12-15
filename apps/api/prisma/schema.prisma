@@ -91,6 +91,8 @@ model TenantSettings {
   cancellationNoticeHours  Int      @default(12)
   queueNotifyAhead         Int      @default(2) // notify patient when N patients remain ahead
   slotIntervalMinutes      Int      @default(15)
+  /// Website booking without SMS: the patient leaves name + phone, reception confirms by phone.
+  publicBookingRequests    Boolean  @default(false)
   updatedAt                DateTime @updatedAt @db.Timestamptz(3)
   tenant                   Tenant   @relation(fields: [tenantId], references: [id], onDelete: Restrict)
 }

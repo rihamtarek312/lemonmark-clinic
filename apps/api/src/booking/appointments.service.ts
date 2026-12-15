@@ -62,7 +62,7 @@ export class AppointmentsService {
     private readonly notifications: NotificationsService,
   ) {}
 
-  async book(tenantId: string, input: BookInput, actor: Principal, opts: { staff: boolean }): Promise<AppointmentView> {
+  async book(tenantId: string, input: BookInput, actor: Principal | { kind: 'system' }, opts: { staff: boolean }): Promise<AppointmentView> {
     const startAt = new Date(input.startAt);
     if (Number.isNaN(startAt.getTime())) throw new AppError('INVALID_TIME', 'Invalid start time');
     let created: AppointmentRow;
@@ -147,6 +147,20 @@ export class AppointmentsService {
       }),
     );
     return rows.map((r) => toView(r, { includePatient }));
+  }
+
+  async confirm(tenantId: string, id: string, actor: Principal) {
+    const a = await this.db.withTenant(tenantId, async (tx) => {
+      const r = await tx.appointment.updateMany({ where: { tenantId, id, status: 'BOOKED' }, data: { status: 'CONFIRMED' } });
+      if (!r.count) {
+        const exists = await tx.appointment.findFirst({ where: { tenantId, id }, select: { status: true } });
+        if (!exists) throw NotFound('Appointment');
+        throw Conflict('INVALID_STATUS', `Appointment is ${exists.status}`);
+      }
+      await this.audit.record(tx, { tenantId, actor, action: 'appointment.confirm', entityType: 'Appointment', entityId: id });
+      return tx.appointment.findUniqueOrThrow({ where: { id }, include: appointmentInclude });
+    });
+    return toView(a, { includePatient: true });
   }
 
   async cancel(tenantId: string, id: string, actor: Principal, reason: string | undefined, asPatientId?: string) {

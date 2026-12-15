@@ -11,6 +11,8 @@ export interface PublicClinic {
   timezone: string;
   currency: string;
   onlinePaymentEnabled: boolean;
+  /** Website booking without SMS: reception confirms by phone. */
+  bookingRequests: boolean;
   branches: { id: string; name: BilingualText; address: string | null }[];
 }
 
