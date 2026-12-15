@@ -116,5 +116,21 @@
       "isPublic": false,
       "schedule": []
     }
+  ],
+  "services": [
+    {
+      "nameAr": "كشف",
+      "nameEn": "Consultation visit",
+      "durationMinutes": 20,
+      "priceEgp": 600,
+      "isPublic": true
+    },
+    {
+      "nameAr": "استشارة",
+      "nameEn": "Follow-up consultation",
+      "durationMinutes": 20,
+      "priceEgp": 600,
+      "isPublic": true
+    }
   ]
 }

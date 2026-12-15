@@ -66,9 +66,11 @@ async function main() {
     if (owner && existsSync(dir)) {
       for (const file of readdirSync(dir).filter((f) => f.endsWith('.json'))) {
         const c = JSON.parse(readFileSync(join(dir, file), 'utf8'));
-        if (await db.tenant.findUnique({ where: { slug: c.slug } })) continue;
-        await createClinic(db, c, owner.id);
-        console.log(`clinic created: ${c.slug}`);
+        if (!(await db.tenant.findUnique({ where: { slug: c.slug } }))) {
+          await createClinic(db, c, owner.id);
+          console.log(`clinic created: ${c.slug}`);
+        }
+        await ensureServices(db, c);
       }
     }
     console.log('bootstrap complete');
@@ -96,6 +98,22 @@ async function createClinic(db: PrismaClient, c: any, ownerUserId: string) {
     for (const b of c.branches) {
       const branch = await tx.branch.create({ data: { tenantId: tenant.id, nameAr: b.nameAr, nameEn: b.nameEn, address: b.address, phone: b.phone, isActive: b.isActive ?? true, isPublic: b.isPublic ?? true } });
       if (b.schedule?.length) await tx.doctorSchedule.createMany({ data: b.schedule.map((s: any) => ({ tenantId: tenant.id, doctorId: doctor.id, branchId: branch.id, ...s })) });
+    }
+  });
+}
+
+/** Adds listed services that don't exist yet (by Arabic name) and offers them with the clinic's doctors. Never edits existing ones. */
+async function ensureServices(db: PrismaClient, c: any) {
+  if (!c.services?.length) return;
+  await db.$transaction(async (tx) => {
+    await tx.$executeRawUnsafe(`SELECT set_config('app.rls_bypass', 'on', true)`);
+    const tenant = await tx.tenant.findUniqueOrThrow({ where: { slug: c.slug } });
+    const doctors = await tx.doctor.findMany({ where: { tenantId: tenant.id }, select: { id: true } });
+    for (const s of c.services) {
+      if (await tx.service.findFirst({ where: { tenantId: tenant.id, nameAr: s.nameAr } })) continue;
+      const svc = await tx.service.create({ data: { tenantId: tenant.id, nameAr: s.nameAr, nameEn: s.nameEn, durationMinutes: s.durationMinutes, priceEgp: s.priceEgp, isPublic: s.isPublic ?? true } });
+      if (doctors.length) await tx.doctorService.createMany({ data: doctors.map((d) => ({ tenantId: tenant.id, doctorId: d.id, serviceId: svc.id })), skipDuplicates: true });
+      console.log(`service added: ${s.nameEn}`);
     }
   });
 }
