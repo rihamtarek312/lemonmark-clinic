@@ -6,7 +6,7 @@ import { apiFetch, refreshAccess, setAccessToken, getAccessToken } from './api';
 
 export interface Membership {
   tenantId: string;
-  tenant: { slug: string; name: BilingualText; brandPrimary: string; setupCompleted: boolean };
+  tenant: { slug: string; name: BilingualText; brandPrimary: string; brandSecondary?: string; background?: string | null; setupCompleted: boolean };
   role: { key: string; name: BilingualText };
   permissions: string[];
   branchIds: string[];
@@ -20,7 +20,7 @@ export interface StaffProfile {
   memberships: Membership[];
 }
 export interface Catalog {
-  tenant: { id: string; slug: string; clinicCode: string; name: BilingualText; timezone: string; brandPrimary: string; brandSecondary: string; status: string; setupCompleted: boolean };
+  tenant: { id: string; slug: string; clinicCode: string; name: BilingualText; timezone: string; brandPrimary: string; brandSecondary: string; background: string; status: string; setupCompleted: boolean };
   settings: { bookingWindowDays: number; minBookingNoticeMinutes: number; cancellationNoticeHours: number; queueNotifyAhead: number; slotIntervalMinutes: number; onlinePaymentEnabled: boolean; publicBookingRequests?: boolean; showPricesOnline?: boolean } | null;
   branches: { id: string; name: BilingualText; address: string | null; phone: string | null; isActive: boolean; isPublic: boolean }[];
   doctors: { id: string; name: BilingualText; title: BilingualText; bio: BilingualText; membershipId: string | null; isBookable: boolean; serviceIds: string[]; schedule: { branchId: string; weekday: number; startTime: string; endTime: string }[] }[];
@@ -80,9 +80,13 @@ export function StaffSessionProvider({ locale, children, fallback }: { locale: s
   const membership = profile?.memberships.find((m) => m.tenantId === tenantId) ?? null;
 
   // Tenant branding via design tokens.
+  const brand = catalog?.tenant ?? membership?.tenant;
   useEffect(() => {
-    if (membership?.tenant.brandPrimary) document.documentElement.style.setProperty('--brand-primary', membership.tenant.brandPrimary);
-  }, [membership?.tenant.brandPrimary]);
+    const root = document.documentElement.style;
+    if (brand?.brandPrimary) root.setProperty('--brand-primary', brand.brandPrimary);
+    if (brand?.brandSecondary) root.setProperty('--brand-secondary', brand.brandSecondary);
+    if (brand?.background) root.setProperty('--brand-canvas', brand.background);
+  }, [brand?.brandPrimary, brand?.brandSecondary, brand?.background]);
 
   const switchTenant = useCallback((id: string) => {
     window.localStorage.setItem(TENANT_KEY, id);

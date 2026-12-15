@@ -12,20 +12,22 @@
 :root {
   --brand-primary: #183e38;
   --brand-secondary: #789b8c;
+  --brand-canvas: #f8f7f4;
 }
 
 @theme inline {
   --color-primary: var(--brand-primary);
   --color-primary-fg: #ffffff;
   --color-secondary: var(--brand-secondary);
-  --color-soft: #e6eee9;
-  --color-canvas: #f8f7f4;
+  /* Light tints follow the clinic's own colors (Settings → Branding). */
+  --color-soft: color-mix(in srgb, var(--brand-primary) 9%, white);
+  --color-canvas: var(--brand-canvas);
   --color-surface: #ffffff;
-  --color-ink: #202b29;
-  --color-muted: #5f6b68;
-  --color-subtle: #8a9592;
-  --color-line: #e4e2dc;
-  --color-line-strong: #d3d0c8;
+  --color-ink: color-mix(in srgb, var(--brand-primary) 35%, #1b1b1b);
+  --color-muted: color-mix(in srgb, var(--brand-primary) 18%, #5e5e5e);
+  --color-subtle: color-mix(in srgb, var(--brand-primary) 12%, #8c8c8c);
+  --color-line: color-mix(in srgb, var(--brand-primary) 8%, #e3e1dc);
+  --color-line-strong: color-mix(in srgb, var(--brand-primary) 12%, #d2d0c9);
   --color-danger: #a8402f;
   --color-danger-soft: #f6e7e3;
   --color-warning: #8a5a12;

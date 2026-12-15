@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { CheckCircle2, ChevronLeft, Radio } from 'lucide-react';
 import type { AppointmentView, PublicClinic, PublicDoctor, PublicService, Slot } from '@lm/shared';
 import { DateStrip, SlotGrid } from '@/components/booking/slot-grid';
-import { SiteHeader, siteFor, siteStyle } from '@/components/site/site-shell';
+import { SiteFooter, SiteHeader, siteFor, siteStyle } from '@/components/site/site-shell';
 import { Button, EmptyState, ErrorNote, Field, Input, Skeleton } from '@/components/ui/primitives';
 import { apiFetch, ApiError, setAccessToken } from '@/lib/api';
 import { errorMessage, useI18n } from '@/lib/i18n';
@@ -320,6 +320,7 @@ export default function BookingPage({ params }: { params: Promise<{ slug: string
           )}
         </div>
       </div>
+      <div className="mt-16"><SiteFooter slug={slug} /></div>
     </main>
   );
 }

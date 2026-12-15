@@ -20,7 +20,7 @@ export default function ClinicSettingsPage() {
     const st = catalog.settings;
     setF({
       nameAr: catalog.tenant.name.ar, nameEn: catalog.tenant.name.en,
-      brandPrimary: catalog.tenant.brandPrimary, brandSecondary: catalog.tenant.brandSecondary,
+      brandPrimary: catalog.tenant.brandPrimary, brandSecondary: catalog.tenant.brandSecondary, background: catalog.tenant.background,
       bookingWindowDays: String(st?.bookingWindowDays ?? 30), minBookingNoticeMinutes: String(st?.minBookingNoticeMinutes ?? 60),
       cancellationNoticeHours: String(st?.cancellationNoticeHours ?? 12), slotIntervalMinutes: String(st?.slotIntervalMinutes ?? 15),
       queueNotifyAhead: String(st?.queueNotifyAhead ?? 2),
@@ -42,7 +42,7 @@ export default function ClinicSettingsPage() {
           onSubmit={async (e) => {
             e.preventDefault();
             if (await s.run(() => api('/clinic/settings', { method: 'PATCH', body: {
-              nameAr: f.nameAr, nameEn: f.nameEn, brandPrimary: f.brandPrimary, brandSecondary: f.brandSecondary,
+              nameAr: f.nameAr, nameEn: f.nameEn, brandPrimary: f.brandPrimary, brandSecondary: f.brandSecondary, background: f.background,
               bookingWindowDays: num('bookingWindowDays'), minBookingNoticeMinutes: num('minBookingNoticeMinutes'),
               cancellationNoticeHours: num('cancellationNoticeHours'), slotIntervalMinutes: num('slotIntervalMinutes'), queueNotifyAhead: num('queueNotifyAhead'),
               publicBookingRequests: f.publicBookingRequests === '1',
@@ -55,8 +55,8 @@ export default function ClinicSettingsPage() {
             <div className="grid gap-4 p-4 sm:grid-cols-2">
               <Field label={t.admin.clinicNameAr} htmlFor="nar"><Input id="nar" required value={f.nameAr} onChange={(e) => setF({ ...f, nameAr: e.target.value })} /></Field>
               <Field label={t.admin.clinicNameEn} htmlFor="nen"><Input id="nen" required dir="ltr" value={f.nameEn} onChange={(e) => setF({ ...f, nameEn: e.target.value })} /></Field>
-              {(['brandPrimary', 'brandSecondary'] as const).map((k) => (
-                <Field key={k} label={k === 'brandPrimary' ? t.admin.primaryColor : t.admin.secondaryColor} htmlFor={k}>
+              {(['brandPrimary', 'brandSecondary', 'background'] as const).map((k) => (
+                <Field key={k} label={k === 'brandPrimary' ? t.admin.primaryColor : k === 'brandSecondary' ? t.admin.secondaryColor : locale === 'ar' ? 'لون الخلفية' : 'Background color'} htmlFor={k}>
                   <div className="flex items-center gap-2">
                     <input type="color" aria-label={k} value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value.toUpperCase() })} className="h-9 w-12 cursor-pointer rounded-md border border-line-strong bg-surface p-1" />
                     <Input id={k} dir="ltr" className="tabular" value={f[k]} pattern="#[0-9a-fA-F]{6}" onChange={(e) => setF({ ...f, [k]: e.target.value })} />

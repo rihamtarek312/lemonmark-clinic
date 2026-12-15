@@ -27,6 +27,7 @@ const ExceptionIn = z.object({ type: z.enum(['VACATION', 'BREAK', 'CLOSED']), st
 const SettingsIn = z.object({
   nameEn: z.string().min(1).max(120).optional(), nameAr: z.string().min(1).max(120).optional(),
   brandPrimary: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(), brandSecondary: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
+  background: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
   defaultLocale: z.enum(['ar', 'en']).optional(),
   bookingWindowDays: z.number().int().min(1).max(365).optional(), minBookingNoticeMinutes: z.number().int().min(0).max(10080).optional(),
   cancellationNoticeHours: z.number().int().min(0).max(168).optional(), queueNotifyAhead: z.number().int().min(0).max(20).optional(),
@@ -60,7 +61,7 @@ export class ClinicController {
         tx.service.findMany({ where: { tenantId: t.tenantId }, orderBy: { createdAt: 'asc' } }),
       ]);
       return {
-        tenant: { id: tenant.id, slug: tenant.slug, clinicCode: tenant.clinicCode, name: { ar: tenant.nameAr, en: tenant.nameEn }, status: tenant.status, timezone: tenant.timezone, currency: tenant.currency, brandPrimary: tenant.brandPrimary, brandSecondary: tenant.brandSecondary, logoUrl: tenant.logoUrl, setupCompleted: !!tenant.setupCompletedAt },
+        tenant: { id: tenant.id, slug: tenant.slug, clinicCode: tenant.clinicCode, name: { ar: tenant.nameAr, en: tenant.nameEn }, status: tenant.status, timezone: tenant.timezone, currency: tenant.currency, brandPrimary: tenant.brandPrimary, brandSecondary: tenant.brandSecondary, background: tenant.publicBackground ?? '#F8F7F4', logoUrl: tenant.logoUrl, setupCompleted: !!tenant.setupCompletedAt },
         settings,
         branches: branches.map((b) => ({ id: b.id, name: { ar: b.nameAr, en: b.nameEn }, address: b.address, phone: b.phone, isActive: b.isActive, isPublic: b.isPublic })),
         doctors: doctors.map((d) => ({
@@ -77,9 +78,9 @@ export class ClinicController {
   @Patch('settings')
   @ApiZodBody(SettingsIn)
   settings(@CurrentTenant() t: TenantContext, @CurrentPrincipal() p: Principal, @ZBody(SettingsIn) b: z.infer<typeof SettingsIn>) {
-    const { nameEn, nameAr, brandPrimary, brandSecondary, defaultLocale, ...s } = b;
+    const { nameEn, nameAr, brandPrimary, brandSecondary, background, defaultLocale, ...s } = b;
     return this.db.withTenant(t.tenantId, async (tx) => {
-      await tx.tenant.update({ where: { id: t.tenantId }, data: { nameEn, nameAr, brandPrimary, brandSecondary, defaultLocale } });
+      await tx.tenant.update({ where: { id: t.tenantId }, data: { nameEn, nameAr, brandPrimary, brandSecondary, publicBackground: background, defaultLocale } });
       const settings = await tx.tenantSettings.upsert({ where: { tenantId: t.tenantId }, create: { tenantId: t.tenantId, ...s }, update: s });
       await this.audit.record(tx, { tenantId: t.tenantId, actor: p, action: 'clinic.settings_update', entityType: 'Tenant', entityId: t.tenantId, metadata: { fields: Object.keys(b) } });
       return settings;

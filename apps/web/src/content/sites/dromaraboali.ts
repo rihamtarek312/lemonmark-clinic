@@ -14,6 +14,7 @@ export const dromaraboali = {
   tagline: T('الخصوبة وصحة المرأة', 'Fertility & Women’s Health'),
   photo: '/clinics/dromaraboali/dr-omar.jpg',
   phone: '+20 100 404 4165',
+  phones: ['+20 100 404 4165', '+20 109 899 7289'],
   links: {
     whatsapp: 'https://wa.me/201004044165',
     instagram: 'https://www.instagram.com/dromaraboali',

@@ -2,6 +2,8 @@
 import Link from 'next/link';
 import { CalendarPlus, MessageCircle, Phone, Radio, UserRound } from 'lucide-react';
 import type { PublicClinic } from '@lm/shared';
+import { apiFetch } from '@/lib/api';
+import { useAsync } from '@/lib/use-async';
 import { OmarMark } from '@/content/sites/dromaraboali-mark';
 import { SITES, type SiteContent } from '@/content/sites/dromaraboali';
 import { LocaleSwitch } from '@/components/locale-switch';
@@ -118,26 +120,74 @@ export function SocialLinks({ slug, className }: { slug: string; className?: str
 export function SiteFooter({ slug }: { slug: string }) {
   const { locale } = useI18n();
   const s = siteFor(slug);
+  const clinic = useAsync(() => (s ? apiFetch<PublicClinic>(`/public/clinics/${slug}`, { kind: null }) : Promise.resolve(null)), [slug]);
   if (!s) return null;
   const ar = locale === 'ar';
+  const L = (t: { ar: string; en: string }) => pick(t, locale);
+  const head = 'mb-5 text-[13px] font-semibold text-[var(--site-gold)]';
+  const quick = [
+    { href: `/${locale}/book/${slug}`, label: ar ? 'احجزي ميعاد' : 'Book a visit' },
+    { href: `/${locale}/track/${slug}`, label: ar ? 'تابعي دورك' : 'Follow your queue' },
+    { href: `/${locale}/clinic/${slug}`, label: ar ? 'عن الطبيب' : 'About the doctor' },
+    { href: `/${locale}/clinic/${slug}#care`, label: ar ? 'الخدمات' : 'Services' },
+    { href: `/${locale}/clinic/${slug}#clinics`, label: ar ? 'العيادات والمواعيد' : 'Clinics and hours' },
+    { href: `/${locale}/clinic/${slug}#faq`, label: ar ? 'أسئلة شائعة' : 'FAQ' },
+  ];
   return (
-    <footer className="bg-[var(--site-ink)] text-[var(--site-bg)]">
-      <div className="mx-auto grid max-w-6xl gap-8 px-5 py-12 md:grid-cols-3 md:items-center">
-        <div className="flex items-center gap-3">
-          <OmarMark className="h-12 w-auto text-[var(--site-bg)]" />
+    <>
+      <footer className="bg-[var(--site-ink)] text-[var(--site-bg)]">
+        <div className="mx-auto grid max-w-6xl gap-10 px-5 py-14 sm:grid-cols-2 lg:grid-cols-[1.3fr_1fr_0.8fr_1.2fr]">
           <div>
-            <p className="font-semibold">{pick(s.name, locale)}</p>
-            <p className="text-sm opacity-70">MRCOG London · Oxford · Harvard</p>
+            <OmarMark className="h-16 w-auto text-[var(--site-bg)]" />
+            <p className="mt-4 text-lg font-semibold">{L(s.name)}</p>
+            <p className="text-[13px] font-medium text-[var(--site-gold)]">{L(s.tagline)}</p>
+            <p className="mt-4 max-w-xs text-sm leading-7 opacity-75">
+              {ar ? 'الخصوبة، وبطانة الرحم المهاجرة، وجراحات المناظير، والحمل والولادة — بإشراف طبيب واحد.' : 'Fertility, endometriosis, keyhole surgery, pregnancy and birth — with one doctor throughout.'}
+            </p>
+            <SocialLinks slug={slug} className="mt-6" />
+          </div>
+          <div>
+            <p className={head}>{ar ? 'الخدمات' : 'Services'}</p>
+            <ul className="space-y-3 text-[15px] opacity-85">
+              {s.areas.map((a) => <li key={a.title.en}><a href={`/${locale}/clinic/${slug}#care`} className="hover:opacity-100 hover:underline">{L(a.title)}</a></li>)}
+            </ul>
+          </div>
+          <div>
+            <p className={head}>{ar ? 'روابط سريعة' : 'Quick links'}</p>
+            <ul className="space-y-3 text-[15px] opacity-85">
+              {quick.map((q) => <li key={q.href}><Link href={q.href} className="hover:underline">{q.label}</Link></li>)}
+            </ul>
+          </div>
+          <div>
+            <p className={head}>{ar ? 'زيارة العيادات' : 'Visit the clinics'}</p>
+            <ul className="space-y-4 text-sm">
+              {(clinic.data?.branches ?? []).map((b) => (
+                <li key={b.id}>
+                  <p className="font-semibold">{pick(b.name, locale)}</p>
+                  {b.address && <p className="mt-0.5 leading-6 opacity-75">{b.address}</p>}
+                </li>
+              ))}
+            </ul>
+            <div className="mt-5 space-y-1">
+              {s.phones.map((ph) => (
+                <a key={ph} href={`tel:${ph.replace(/\s/g, '')}`} dir="ltr" className="tabular block text-[17px] font-semibold text-[var(--site-gold)] hover:underline">{ph}</a>
+              ))}
+            </div>
           </div>
         </div>
-        <a href={s.links.whatsapp} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 text-sm md:justify-self-center">
-          <Phone className="size-4" aria-hidden /><span dir="ltr">{s.phone}</span>
-        </a>
-        <SocialLinks slug={slug} className="md:justify-self-end" />
-      </div>
-      <p className="border-t border-white/10 py-4 text-center text-xs opacity-60">
-        {ar ? 'الموقع لا يغني عن الكشف الطبي.' : 'This site does not replace a medical consultation.'}
-      </p>
-    </footer>
+        <div className="border-t border-white/10">
+          <div className="mx-auto flex max-w-6xl flex-col gap-2 px-5 py-5 text-xs opacity-60 sm:flex-row sm:justify-between">
+            <p>© {new Date().getFullYear()} {L(s.name)} · {ar ? 'جميع الحقوق محفوظة.' : 'All rights reserved.'} {ar ? 'الموقع لا يغني عن الكشف الطبي.' : 'This site does not replace a medical consultation.'}</p>
+            <p dir="ltr">MRCOG · Oxford · Harvard</p>
+          </div>
+        </div>
+      </footer>
+      <a
+        href={s.links.whatsapp} target="_blank" rel="noopener noreferrer" aria-label={ar ? 'كلمينا واتساب' : 'WhatsApp us'}
+        className="fixed bottom-20 z-30 grid size-14 place-items-center rounded-full bg-[var(--site-gold)] text-[var(--site-ink)] shadow-lg transition hover:scale-105 ltr:right-5 rtl:left-5 md:bottom-6"
+      >
+        <MessageCircle className="size-6" aria-hidden />
+      </a>
+    </>
   );
 }
