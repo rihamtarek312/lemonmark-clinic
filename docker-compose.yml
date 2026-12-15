@@ -1,0 +1,41 @@
+# Local / single-host stack. Production: use managed PostgreSQL + Redis with encryption at rest and backups.
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: lm_clinic
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres_dev}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./infra/db/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+    ports: ["5432:5432"]
+    healthcheck: { test: ["CMD", "pg_isready", "-U", "postgres"], interval: 5s, retries: 10 }
+  redis:
+    image: redis:7
+    command: ["redis-server", "--appendonly", "yes"]
+    ports: ["6379:6379"]
+  migrate:
+    build: { context: ., dockerfile: infra/api.Dockerfile }
+    command: ["node", "-r", "ts-node/register/transpile-only", "apps/api/scripts/migrate.ts"]
+    environment:
+      DATABASE_MIGRATION_URL: postgresql://postgres:${POSTGRES_PASSWORD:-postgres_dev}@postgres:5432/lm_clinic
+    depends_on: { postgres: { condition: service_healthy } }
+  api:
+    build: { context: ., dockerfile: infra/api.Dockerfile }
+    env_file: apps/api/.env
+    environment:
+      DATABASE_URL: postgresql://clinic_app:${APP_DB_PASSWORD:-clinic_app_dev}@postgres:5432/lm_clinic
+      REDIS_URL: redis://redis:6379
+    ports: ["4000:4000"]
+    depends_on: { migrate: { condition: service_completed_successfully }, redis: { condition: service_started } }
+  web:
+    build:
+      context: .
+      dockerfile: infra/web.Dockerfile
+      args: { NEXT_PUBLIC_API_URL: "${PUBLIC_API_URL:-http://localhost:4000}" }
+    environment:
+      API_INTERNAL_URL: http://api:4000
+    ports: ["3000:3000"]
+    depends_on: [api]
+volumes:
+  pgdata:

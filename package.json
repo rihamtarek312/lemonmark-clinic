@@ -1,0 +1,19 @@
+{
+  "name": "lm-clinic",
+  "private": true,
+  "version": "0.1.0",
+  "description": "LemonMark multi-tenant women's health & fertility clinic platform",
+  "packageManager": "pnpm@10.28.0",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "build:shared": "pnpm --filter @lm/shared build",
+    "dev:api": "pnpm --filter @lm/api start:dev",
+    "dev:web": "pnpm --filter @lm/web dev",
+    "dev:mobile": "pnpm --filter @lm/mobile start",
+    "db:migrate": "pnpm --filter @lm/api prisma:migrate",
+    "db:seed": "pnpm --filter @lm/api seed",
+    "typecheck": "pnpm -r typecheck",
+    "lint": "pnpm -r lint",
+    "test": "pnpm --filter @lm/api test"
+  }
+}

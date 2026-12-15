@@ -1,0 +1,28 @@
+{
+  "expo": {
+    "name": "Clinic",
+    "slug": "lm-clinic-patient",
+    "scheme": "lmclinic",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "newArchEnabled": true,
+    "backgroundColor": "#F8F7F4",
+    "primaryColor": "#183E38",
+    "splash": { "backgroundColor": "#183E38", "resizeMode": "contain" },
+    "ios": {
+      "bundleIdentifier": "com.lemonmark.clinic",
+      "supportsTablet": false,
+      "infoPlist": { "CFBundleAllowMixedLocalizations": true, "ITSAppUsesNonExemptEncryption": false }
+    },
+    "android": {
+      "package": "com.lemonmark.clinic",
+      "adaptiveIcon": { "backgroundColor": "#183E38" },
+      "allowBackup": false
+    },
+    "locales": { "ar": "./locales/ar.json", "en": "./locales/en.json" },
+    "extra": { "supportsRTL": true, "apiUrl": "http://localhost:4000" },
+    "plugins": ["expo-router", "expo-secure-store", "expo-localization", "expo-font"],
+    "experiments": { "typedRoutes": false }
+  }
+}

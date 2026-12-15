@@ -1,0 +1,51 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+      redis:
+        image: redis:7
+        ports: ["6379:6379"]
+    env:
+      PGPASSWORD: postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @lm/shared build
+      - run: pnpm --filter @lm/api exec prisma generate
+      - name: Prepare test database
+        run: |
+          psql -h localhost -U postgres -f infra/db/init.sql
+          DATABASE_MIGRATION_URL=postgresql://postgres:postgres@localhost:5432/lm_clinic_test pnpm --filter @lm/api prisma:migrate
+      - name: Prisma schema drift check
+        working-directory: apps/api
+        env:
+          DATABASE_MIGRATION_URL: postgresql://postgres:postgres@localhost:5432/lm_clinic_test
+        run: npx prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code || echo "::warning::Schema drift detected between migrations and schema.prisma"
+      - run: pnpm typecheck
+      - run: pnpm lint
+      - name: API tests
+        run: pnpm test
+        env:
+          TEST_PG_HOST: localhost
+          PGPASSWORD: postgres
+      - run: pnpm --filter @lm/web build
+        env:
+          NEXT_PUBLIC_API_URL: http://localhost:4000

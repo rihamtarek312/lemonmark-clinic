@@ -1,0 +1,72 @@
+@import 'tailwindcss';
+@import '@fontsource/inter/400.css';
+@import '@fontsource/inter/500.css';
+@import '@fontsource/inter/600.css';
+@import '@fontsource/ibm-plex-sans-arabic/arabic-400.css';
+@import '@fontsource/ibm-plex-sans-arabic/arabic-500.css';
+@import '@fontsource/ibm-plex-sans-arabic/arabic-600.css';
+
+/*
+ * Design tokens (see docs/DESIGN_SYSTEM.md). Tenant branding overrides --brand-* at runtime.
+ */
+:root {
+  --brand-primary: #183e38;
+  --brand-secondary: #789b8c;
+}
+
+@theme inline {
+  --color-primary: var(--brand-primary);
+  --color-primary-fg: #ffffff;
+  --color-secondary: var(--brand-secondary);
+  --color-soft: #e6eee9;
+  --color-canvas: #f8f7f4;
+  --color-surface: #ffffff;
+  --color-ink: #202b29;
+  --color-muted: #5f6b68;
+  --color-subtle: #8a9592;
+  --color-line: #e4e2dc;
+  --color-line-strong: #d3d0c8;
+  --color-danger: #a8402f;
+  --color-danger-soft: #f6e7e3;
+  --color-warning: #8a5a12;
+  --color-warning-soft: #f6efe0;
+  --color-info-soft: #e8eef2;
+
+  --font-sans: 'Inter', 'IBM Plex Sans Arabic', ui-sans-serif, system-ui, sans-serif;
+  --font-arabic: 'IBM Plex Sans Arabic', 'Inter', ui-sans-serif, system-ui, sans-serif;
+
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+
+  --text-2xs: 0.6875rem;
+}
+
+html {
+  font-family: var(--font-sans);
+  color: var(--color-ink);
+  background: var(--color-canvas);
+  -webkit-font-smoothing: antialiased;
+}
+html[lang='ar'] {
+  font-family: var(--font-arabic);
+}
+html[lang='ar'] body {
+  letter-spacing: 0;
+}
+
+:focus-visible {
+  outline: 2px solid var(--brand-secondary);
+  outline-offset: 2px;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+    transition: none !important;
+  }
+}

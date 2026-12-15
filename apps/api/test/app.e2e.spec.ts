@@ -1,0 +1,403 @@
+/**
+ * Acceptance tests for Phases 1–2 against a real PostgreSQL (with RLS) and Redis.
+ * Each `it` maps to an acceptance criterion in docs/ACCEPTANCE_TESTS.md.
+ */
+import { configureTestEnv } from './helpers';
+configureTestEnv();
+
+import type { INestApplication } from '@nestjs/common';
+import { io, Socket } from 'socket.io-client';
+import { DateTime } from 'luxon';
+import { api, asAppRole, auth, bootApp, ClinicFixture, createClinic, login, PASSWORD, resetDatabase } from './helpers';
+import { SmsProvider } from '../src/notifications/providers';
+
+let app: INestApplication;
+let base: string;
+let saas: string;
+let A: ClinicFixture;
+let B: ClinicFixture;
+
+const tomorrow = () => DateTime.now().setZone('Africa/Cairo').plus({ days: 1 }).toISODate()!;
+const today = () => DateTime.now().setZone('Africa/Cairo').toISODate()!;
+
+async function registerPatient(c: ClinicFixture, i: number) {
+  const r = await api(app).post('/v1/patients').set(auth(c.receptionToken, c.tenantId)).send({ fullName: `Patient ${i}`, phone: `+2011${String(10000000 + i)}` });
+  expect(r.status).toBe(201);
+  return r.body.id as string;
+}
+
+async function slots(c: ClinicFixture, date: string) {
+  const r = await api(app).get(`/v1/appointments/slots`).set(auth(c.receptionToken, c.tenantId))
+    .query({ branchId: c.branchId, doctorId: c.doctorId, serviceId: c.serviceId, date });
+  expect(r.status).toBe(200);
+  return r.body.slots as { startAt: string }[];
+}
+
+async function patientLogin(phone: string) {
+  const req = await api(app).post('/v1/auth/patient/otp/request').send({ phone });
+  expect(req.status).toBe(200);
+  const msg = [...SmsProvider.memoryInbox].reverse().find((m) => m.to === phone)!;
+  const code = /(\d{6})/.exec(msg.text)![1];
+  const v = await api(app).post('/v1/auth/patient/otp/verify').send({ phone, code });
+  expect(v.status).toBe(200);
+  return v.body.accessToken as string;
+}
+
+function connect(token?: string): Promise<Socket> {
+  return new Promise((resolve, reject) => {
+    const s = io(`${base}/queue`, { auth: token ? { token } : {}, transports: ['websocket'], forceNew: true });
+    s.on('connect', () => resolve(s));
+    s.on('connect_error', reject);
+  });
+}
+const emit = (s: Socket, ev: string, data: unknown) =>
+  new Promise<any>((resolve) => s.emit(ev, data, (res: any) => resolve(res)));
+const next = (s: Socket, ev: string, timeout = 5000) =>
+  new Promise<any>((resolve, reject) => {
+    const t = setTimeout(() => reject(new Error(`timeout waiting for ${ev}`)), timeout);
+    s.once(ev, (d) => { clearTimeout(t); resolve(d); });
+  });
+
+beforeAll(async () => {
+  await resetDatabase();
+  app = await bootApp();
+  const addr = app.getHttpServer().address();
+  base = `http://127.0.0.1:${addr.port}`;
+  saas = (await login(app, 'saas@test.local')).accessToken;
+  A = await createClinic(app, saas, 'clinic-a');
+  B = await createClinic(app, saas, 'clinic-b');
+}, 60_000);
+
+afterAll(async () => {
+  await app?.close();
+});
+
+describe('Platform & setup', () => {
+  it('a platform owner creates a working clinic without editing source code', async () => {
+    const pub = await api(app).get(`/v1/public/clinics/${A.slug}`);
+    expect(pub.status).toBe(200);
+    expect(pub.body.branches).toHaveLength(1);
+    const list = await api(app).get('/v1/platform/tenants').set(auth(saas));
+    expect(list.status).toBe(200);
+    expect(list.body.map((t: any) => t.slug).sort()).toEqual(['clinic-a', 'clinic-b']);
+  });
+
+  it('the platform owner has no route to patient data and clinic staff cannot use platform routes', async () => {
+    const asPlatform = await api(app).get('/v1/patients').set(auth(saas, A.tenantId));
+    expect(asPlatform.status).toBe(403);
+    const asClinic = await api(app).get('/v1/platform/tenants').set(auth(A.ownerToken));
+    expect(asClinic.status).toBe(403);
+  });
+});
+
+describe('Tenant isolation', () => {
+  it('rejects a tenant header the caller has no membership in', async () => {
+    const r = await api(app).get('/v1/clinic/catalog').set(auth(A.ownerToken, B.tenantId));
+    expect(r.status).toBe(403);
+  });
+
+  it('cannot reach another tenant’s records by id, even with a valid own-tenant header', async () => {
+    const pB = await registerPatient(B, 900);
+    const r = await api(app).get(`/v1/patients/${pB}`).set(auth(A.receptionToken, A.tenantId));
+    expect(r.status).toBe(404);
+    const q = await api(app).get(`/v1/queue/doctors/${B.doctorId}`).set(auth(A.receptionToken, A.tenantId));
+    expect(q.body.tickets ?? []).toHaveLength(0);
+  });
+
+  it('PostgreSQL row-level security hides other tenants’ rows from the application role', async () => {
+    await registerPatient(A, 901);
+    const counts = await asAppRole(async (c) => {
+      const none = await c.query(`SELECT count(*)::int AS n FROM "Patient"`);
+      await c.query('BEGIN');
+      await c.query(`SELECT set_config('app.tenant_id', $1, true)`, [A.tenantId]);
+      const own = await c.query(`SELECT count(*)::int AS n FROM "Patient"`);
+      const other = await c.query(`SELECT count(*)::int AS n FROM "Patient" WHERE "tenantId" = $1`, [B.tenantId]);
+      let insertBlocked = false;
+      try {
+        await c.query(`SAVEPOINT s`);
+        await c.query(`INSERT INTO "Patient" (id, "tenantId", mrn, "fullName", phone, "updatedAt") VALUES (gen_random_uuid(), $1, 'X1', 'x', '+201000000000', now())`, [B.tenantId]);
+      } catch {
+        insertBlocked = true;
+        await c.query(`ROLLBACK TO SAVEPOINT s`);
+      }
+      await c.query('ROLLBACK');
+      return { none: none.rows[0].n, own: own.rows[0].n, other: other.rows[0].n, insertBlocked };
+    });
+    expect(counts.none).toBe(0);
+    expect(counts.own).toBeGreaterThan(0);
+    expect(counts.other).toBe(0);
+    expect(counts.insertBlocked).toBe(true);
+  });
+
+  it('audit log is append-only for the application role', async () => {
+    const blocked = await asAppRole(async (c) => {
+      try {
+        await c.query(`DELETE FROM "AuditLog"`);
+        return false;
+      } catch {
+        return true;
+      }
+    });
+    expect(blocked).toBe(true);
+  });
+});
+
+describe('Roles & permissions', () => {
+  it('marketing staff cannot read appointments, patients or the queue', async () => {
+    const h = auth(A.marketingToken, A.tenantId);
+    expect((await api(app).get('/v1/appointments').set(h)).status).toBe(403);
+    expect((await api(app).get('/v1/patients').set(h)).status).toBe(403);
+    expect((await api(app).get(`/v1/queue/doctors/${A.doctorId}`).set(h)).status).toBe(403);
+  });
+
+  it('reception cannot manage roles, and nobody can grant permissions they do not hold', async () => {
+    const r = await api(app).post('/v1/clinic/roles').set(auth(A.receptionToken, A.tenantId)).send({ key: 'SUPER', nameEn: 's', nameAr: 's', permissions: ['clinical.read'] });
+    expect(r.status).toBe(403);
+  });
+
+  it('routes without an access rule fail closed; patient tokens cannot call staff routes', async () => {
+    const tok = await patientLogin('+201099999001');
+    const r = await api(app).get('/v1/appointments').set(auth(tok, A.tenantId));
+    expect(r.status).toBe(403);
+  });
+});
+
+describe('Booking', () => {
+  it('a patient verifies by OTP, joins a clinic by code and books an available slot', async () => {
+    const tok = await patientLogin('+201099999002');
+    const join = await api(app).post('/v1/me/clinics/join').set(auth(tok)).send({ clinicCode: A.clinicCode, fullName: 'Mona Test' });
+    expect(join.status).toBe(201);
+    const date = tomorrow();
+    const av = await api(app).get(`/v1/public/clinics/${A.slug}/availability`).query({ branchId: A.branchId, doctorId: A.doctorId, serviceId: A.serviceId, date });
+    expect(av.status).toBe(200);
+    const slot = av.body.slots[10];
+    const b = await api(app).post('/v1/me/appointments').set(auth(tok, A.tenantId)).send({ branchId: A.branchId, doctorId: A.doctorId, serviceId: A.serviceId, startAt: slot.startAt });
+    expect(b.status).toBe(201);
+    expect(b.body.reference).toMatch(/^BK-/);
+    expect(b.body.patient).toBeUndefined();
+    const mine = await api(app).get('/v1/me/appointments').set(auth(tok, A.tenantId));
+    expect(mine.body.upcoming.map((a: any) => a.id)).toContain(b.body.id);
+    // The slot is gone for everyone afterwards.
+    const after = await api(app).get(`/v1/public/clinics/${A.slug}/availability`).query({ branchId: A.branchId, doctorId: A.doctorId, serviceId: A.serviceId, date });
+    expect(after.body.slots.map((s: any) => s.startAt)).not.toContain(slot.startAt);
+  });
+
+  it('a patient cannot act on another patient’s appointment or on a clinic she has not joined', async () => {
+    const t1 = await patientLogin('+201099999003');
+    await api(app).post('/v1/me/clinics/join').set(auth(t1)).send({ clinicCode: A.clinicCode, fullName: 'P One' });
+    const s = (await slots(A, tomorrow()))[20];
+    const b = await api(app).post('/v1/me/appointments').set(auth(t1, A.tenantId)).send({ branchId: A.branchId, doctorId: A.doctorId, serviceId: A.serviceId, startAt: s.startAt });
+    const t2 = await patientLogin('+201099999004');
+    await api(app).post('/v1/me/clinics/join').set(auth(t2)).send({ clinicCode: A.clinicCode, fullName: 'P Two' });
+    const c = await api(app).post(`/v1/me/appointments/${b.body.id}/cancel`).set(auth(t2, A.tenantId)).send({});
+    expect(c.status).toBe(404);
+    const other = await api(app).get('/v1/me/appointments').set(auth(t2, B.tenantId));
+    expect(other.status).toBe(403);
+  });
+
+  it('concurrent requests cannot double-book the same slot', async () => {
+    const patients = await Promise.all(Array.from({ length: 8 }, (_, i) => registerPatient(A, 100 + i)));
+    const s = (await slots(A, tomorrow()))[30];
+    const results = await Promise.all(
+      patients.map((patientId) =>
+        api(app).post('/v1/appointments').set(auth(A.receptionToken, A.tenantId)).send({ branchId: A.branchId, doctorId: A.doctorId, serviceId: A.serviceId, patientId, startAt: s.startAt }),
+      ),
+    );
+    const ok = results.filter((r) => r.status === 201);
+    const conflicts = results.filter((r) => r.status === 409);
+    expect(ok).toHaveLength(1);
+    expect(conflicts).toHaveLength(7);
+    for (const r of conflicts) expect(['SLOT_TAKEN', 'SLOT_UNAVAILABLE']).toContain(r.body.error.code);
+  });
+
+  it('cannot book a time outside working hours or not offered as a slot', async () => {
+    const p = await registerPatient(A, 200);
+    const s = (await slots(A, tomorrow()))[0];
+    const odd = new Date(new Date(s.startAt).getTime() + 7 * 60000).toISOString();
+    const r = await api(app).post('/v1/appointments').set(auth(A.receptionToken, A.tenantId)).send({ branchId: A.branchId, doctorId: A.doctorId, serviceId: A.serviceId, patientId: p, startAt: odd });
+    expect(r.status).toBe(409);
+  });
+});
+
+describe('Live queue', () => {
+  it('reception checks in, calls next, and the patient app receives the update in real time', async () => {
+    const phone = '+201099999010';
+    const tok = await patientLogin(phone);
+    const join = await api(app).post('/v1/me/clinics/join').set(auth(tok)).send({ clinicCode: A.clinicCode, fullName: 'Queue Patient' });
+    const todaySlots = await slots(A, today());
+    if (todaySlots.length < 3) return console.warn('Skipping live-queue test: too close to midnight for same-day slots');
+
+    const h = auth(A.receptionToken, A.tenantId);
+    const other = await registerPatient(A, 300);
+    const a1 = await api(app).post('/v1/appointments').set(h).send({ branchId: A.branchId, doctorId: A.doctorId, serviceId: A.serviceId, patientId: other, startAt: todaySlots[0].startAt });
+    const a2 = await api(app).post('/v1/appointments').set(h).send({ branchId: A.branchId, doctorId: A.doctorId, serviceId: A.serviceId, patientId: join.body.patient.id, startAt: todaySlots[2].startAt });
+    expect(a1.status).toBe(201);
+    expect(a2.status).toBe(201);
+
+    const before = await api(app).get('/v1/me/queue').set(auth(tok, A.tenantId));
+    expect(before.body.checkedIn).toBe(false);
+
+    const ps = await connect(tok);
+    const sub = await emit(ps, 'patient:subscribe', { tenantId: A.tenantId });
+    expect(sub.ok).toBe(true);
+    const display = await connect();
+    const pubInit = await emit(display, 'public:subscribe', { slug: A.slug, doctorId: A.doctorId });
+    expect(pubInit).toHaveProperty('waitingCount');
+    expect(pubInit).not.toHaveProperty('tickets');
+
+    expect((await api(app).post(`/v1/queue/check-in/${a1.body.id}`).set(h)).status).toBe(201);
+    const update = next(ps, 'patient:queue');
+    expect((await api(app).post(`/v1/queue/check-in/${a2.body.id}`).set(h)).status).toBe(201);
+    const v1 = await update;
+    expect(v1.myState).toBe('WAITING');
+    expect(v1.patientsAhead).toBe(1);
+    expect(v1.estimatedWaitMinutes).toBeGreaterThan(0);
+
+    const pubUpdate = next(display, 'public:queue');
+    const afterCall = next(ps, 'patient:queue');
+    const called = await api(app).post(`/v1/queue/doctors/${A.doctorId}/call-next`).set(h);
+    expect(called.status).toBe(200);
+    const v2 = await afterCall;
+    expect(v2.patientsAhead).toBe(1);
+    expect(v2.currentTicket).toBe(called.body.label);
+    const snap = await pubUpdate;
+    expect(JSON.stringify(snap)).not.toMatch(/Queue Patient|Patient 300|fullName|mrn/);
+
+    const turn = next(ps, 'patient:queue');
+    await api(app).post(`/v1/queue/doctors/${A.doctorId}/call-next`).set(h);
+    const v3 = await turn;
+    expect(v3.myState).toBe('CALLED');
+    ps.close();
+    display.close();
+  });
+
+  it('staff of another clinic cannot subscribe to this clinic’s queue channel', async () => {
+    const s = await connect(B.receptionToken);
+    const r = await new Promise<any>((resolve) => {
+      s.once('exception', resolve);
+      s.emit('staff:subscribe', { tenantId: A.tenantId, doctorId: A.doctorId }, resolve);
+    });
+    expect(JSON.stringify(r)).toMatch(/FORBIDDEN/);
+    s.close();
+  });
+
+  it('pausing the queue blocks calling; prioritizing requires a reason and is audited', async () => {
+    const h = auth(A.receptionToken, A.tenantId);
+    expect((await api(app).post(`/v1/queue/doctors/${A.doctorId}/control`).set(h).send({ paused: true })).status).toBe(204);
+    const r = await api(app).post(`/v1/queue/doctors/${A.doctorId}/call-next`).set(h);
+    expect(r.status).toBe(409);
+    expect(r.body.error.code).toBe('QUEUE_PAUSED');
+    await api(app).post(`/v1/queue/doctors/${A.doctorId}/control`).set(h).send({ paused: false });
+    // Reception lacks queue.prioritize by default.
+    const pr = await api(app).post(`/v1/queue/tickets/00000000-0000-4000-8000-000000000000/prioritize`).set(h).send({ reason: 'bleeding' });
+    expect(pr.status).toBe(403);
+  });
+});
+
+describe('Auth & audit', () => {
+  it('rotates refresh tokens and revokes the family on reuse', async () => {
+    const l = await login(app, `reception@${A.slug}.test`);
+    const r1 = await api(app).post('/v1/auth/refresh').send({ refreshToken: l.refreshToken });
+    expect(r1.status).toBe(200);
+    const reuse = await api(app).post('/v1/auth/refresh').send({ refreshToken: l.refreshToken });
+    expect(reuse.status).toBe(401);
+    const r2 = await api(app).post('/v1/auth/refresh').send({ refreshToken: r1.body.refreshToken });
+    expect(r2.status).toBe(401);
+  });
+
+  it('rejects wrong passwords and limits OTP requests per phone', async () => {
+    const bad = await api(app).post('/v1/auth/staff/login').send({ email: `owner@${A.slug}.test`, password: PASSWORD + 'x' });
+    expect(bad.status).toBe(401);
+    const phone = '+201099999050';
+    const codes = [];
+    for (let i = 0; i < 2; i++) codes.push((await api(app).post('/v1/auth/patient/otp/request').send({ phone })).status);
+    expect(codes).toEqual([200, 429]); // resend cooldown
+    for (let i = 0; i < 6; i++) await api(app).post('/v1/auth/patient/otp/verify').send({ phone, code: '000000' });
+    const locked = await api(app).post('/v1/auth/patient/otp/verify').send({ phone, code: '000000' });
+    expect(locked.status).toBe(429);
+  });
+
+  it('sensitive operations are recorded in the audit log without clinical content', async () => {
+    const rows = await asAppRole(async (c) => {
+      await c.query('BEGIN');
+      await c.query(`SELECT set_config('app.tenant_id', $1, true)`, [A.tenantId]);
+      const r = await c.query(`SELECT action, metadata::text AS m FROM "AuditLog"`);
+      await c.query('ROLLBACK');
+      return r.rows as { action: string; m: string | null }[];
+    });
+    const actions = new Set(rows.map((r) => r.action));
+    for (const a of ['appointment.create', 'patient.register', 'patient.join_clinic', 'queue.control', 'staff.add', 'schedule.replace']) expect(actions).toContain(a);
+    expect(rows.some((r) => /password|token/i.test(r.m ?? ''))).toBe(false);
+  });
+
+  it('booking confirmation messages contain no service or clinical details', async () => {
+    await new Promise((r) => setTimeout(r, 1500)); // let the BullMQ worker drain
+    const texts = SmsProvider.memoryInbox.map((m) => m.text).filter((t) => t.includes('BK-'));
+    expect(texts.length).toBeGreaterThan(0);
+    for (const t of texts) expect(t).not.toMatch(/Consultation|كشف|IVF|pregnan|حمل/i);
+  });
+});
+
+describe('Administration', () => {
+  it('clinic owner edits services, doctors and staff; the last owner cannot be removed', async () => {
+    const h = auth(A.ownerToken, A.tenantId);
+    expect((await api(app).patch(`/v1/clinic/doctors/${A.doctorId}`).set(h).send({ titleEn: 'Consultant' })).status).toBe(200);
+    const staff = await api(app).get('/v1/clinic/staff').set(h);
+    const owner = staff.body.find((m: any) => m.role.key === 'CLINIC_OWNER');
+    const reception = staff.body.find((m: any) => m.role.key === 'RECEPTIONIST');
+    expect((await api(app).patch(`/v1/clinic/staff/${owner.id}`).set(h).send({ isActive: false })).status).toBe(403); // self
+    expect((await api(app).patch(`/v1/clinic/staff/${reception.id}`).set(auth(A.receptionToken, A.tenantId)).send({ roleKey: 'CLINIC_OWNER' })).status).toBe(403);
+    const audit = await api(app).get('/v1/clinic/audit').set(h);
+    expect(audit.status).toBe(200);
+    expect(audit.body.some((r: any) => r.action === 'doctor.update')).toBe(true);
+    expect((await api(app).get('/v1/clinic/audit').set(auth(A.receptionToken, A.tenantId))).status).toBe(403);
+  });
+
+  it('platform owner sees metrics and renews a subscription without seeing patients', async () => {
+    const ov = await api(app).get('/v1/platform/overview').set(auth(saas));
+    expect(ov.status).toBe(200);
+    expect(ov.body.tenants.ACTIVE).toBe(2);
+    const r = await api(app).post(`/v1/platform/tenants/${A.tenantId}/subscription`).set(auth(saas)).send({ planCode: 'clinic', months: 12 });
+    expect(r.status).toBe(201);
+    const d = await api(app).get(`/v1/platform/tenants/${A.tenantId}`).set(auth(saas));
+    expect(d.body.counts.patients).toBeGreaterThan(0);
+    expect(JSON.stringify(d.body)).not.toMatch(/Patient \d|\+2011|"mrn"|"phone"/);
+  });
+});
+
+describe('MFA for privileged staff', () => {
+  it('forces enrolment, then requires a valid, non-replayed TOTP code', async () => {
+    const { resetEnvCache } = await import('../src/config/env');
+    const { hotp, base32Decode, counterAt } = await import('../src/auth/totp');
+    const email = `manager@${A.slug}.test`;
+    await api(app).post('/v1/clinic/staff').set(auth(A.ownerToken, A.tenantId)).send({ email, fullName: 'Manager', roleKey: 'CLINIC_MANAGER', temporaryPassword: PASSWORD });
+    process.env.MFA_ENFORCED = 'true';
+    resetEnvCache();
+    try {
+      const first = await api(app).post('/v1/auth/staff/login').send({ email, password: PASSWORD });
+      expect(first.status).toBe(200);
+      expect(first.body.accessToken).toBeUndefined();
+      expect(first.body.mfaEnrollmentRequired).toBe(true);
+      const setup = await api(app).post('/v1/auth/mfa/setup').send({ setupToken: first.body.setupToken });
+      expect(setup.body.otpauthUri).toMatch(/^otpauth:\/\/totp\//);
+      const secret = base32Decode(setup.body.secret);
+      const bad = await api(app).post('/v1/auth/mfa/enable').send({ setupToken: first.body.setupToken, code: '000000' === hotp(secret, counterAt()) ? '111111' : '000000' });
+      expect(bad.status).toBe(401);
+      const ok = await api(app).post('/v1/auth/mfa/enable').send({ setupToken: first.body.setupToken, code: hotp(secret, counterAt()) });
+      expect(ok.status).toBe(200);
+      expect(ok.body.accessToken).toBeDefined();
+      const noCode = await api(app).post('/v1/auth/staff/login').send({ email, password: PASSWORD });
+      expect(noCode.body.error.code).toBe('MFA_REQUIRED');
+      const replay = await api(app).post('/v1/auth/staff/login').send({ email, password: PASSWORD, totp: hotp(secret, counterAt()) });
+      expect(replay.status).toBe(401);
+      const next = await api(app).post('/v1/auth/staff/login').send({ email, password: PASSWORD, totp: hotp(secret, counterAt() + 1) });
+      expect(next.status).toBe(200);
+      // A receptionist is not privileged and signs in without MFA.
+      const rec = await api(app).post('/v1/auth/staff/login').send({ email: `reception@${A.slug}.test`, password: PASSWORD });
+      expect(rec.body.accessToken).toBeDefined();
+    } finally {
+      process.env.MFA_ENFORCED = 'false';
+      resetEnvCache();
+    }
+  });
+});

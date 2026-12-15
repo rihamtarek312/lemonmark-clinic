@@ -1,0 +1,15 @@
+FROM node:22-bookworm-slim AS build
+WORKDIR /repo
+RUN corepack enable
+ARG NEXT_PUBLIC_API_URL
+ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL NEXT_TELEMETRY_DISABLED=1
+COPY . .
+RUN pnpm install --frozen-lockfile && pnpm --filter @lm/shared build && pnpm --filter @lm/web build
+
+FROM node:22-bookworm-slim
+WORKDIR /repo
+ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1
+COPY --from=build /repo /repo
+USER node
+EXPOSE 3000
+CMD ["pnpm", "--filter", "@lm/web", "start"]

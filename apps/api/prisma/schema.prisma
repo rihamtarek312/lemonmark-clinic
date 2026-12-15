@@ -1,0 +1,552 @@
+// Multi-tenant women's health & fertility clinic platform — database schema (Phase 1–2).
+// Tenant isolation layers: (1) backend authorization, (2) tenant-aware composite foreign keys
+// (tenantId, id), (3) PostgreSQL row-level security (see migrations/*_rls).
+// Clinical models (EMR, pregnancy, IVF, finance, CRM) are specified in docs/DATABASE_SCHEMA.md
+// and added in Phases 3–4.
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "cjs"
+  importFileExtension = ""
+  runtime = "nodejs"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ───────────────────────────── Platform (global) ─────────────────────────────
+
+enum TenantStatus {
+  ONBOARDING
+  ACTIVE
+  SUSPENDED // read-only clinical access preserved; never deletes data
+  ARCHIVED
+}
+
+model SubscriptionPlan {
+  id            String         @id @default(uuid()) @db.Uuid
+  code          String         @unique
+  nameEn        String
+  nameAr        String
+  priceEgp      Decimal        @db.Decimal(12, 2)
+  billingPeriod String // MONTHLY | YEARLY
+  maxDoctors    Int
+  maxBranches   Int
+  maxStaff      Int
+  modules       String[] // feature keys enabled by this plan
+  active        Boolean        @default(true)
+  createdAt     DateTime       @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime       @updatedAt @db.Timestamptz(3)
+  subscriptions Subscription[]
+}
+
+model Tenant {
+  id                String              @id @default(uuid()) @db.Uuid
+  slug              String              @unique
+  clinicCode        String              @unique // used by patients to join in the shared mobile app
+  nameEn            String
+  nameAr            String
+  status            TenantStatus        @default(ONBOARDING)
+  timezone          String              @default("Africa/Cairo")
+  currency          String              @default("EGP")
+  defaultLocale     String              @default("ar")
+  logoUrl           String?
+  brandPrimary      String              @default("#183E38")
+  brandSecondary    String              @default("#789B8C")
+  setupCompletedAt  DateTime?           @db.Timestamptz(3)
+  createdAt         DateTime            @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime            @updatedAt @db.Timestamptz(3)
+  domains           TenantDomain[]
+  settings          TenantSettings?
+  subscriptions     Subscription[]
+  featureFlags      FeatureFlag[]
+  branches          Branch[]
+  memberships       TenantMembership[]
+  roles             Role[]
+  doctors           Doctor[]
+  services          Service[]
+  patients          Patient[]
+  appointments      Appointment[]
+}
+
+model TenantDomain {
+  id         String   @id @default(uuid()) @db.Uuid
+  tenantId   String   @db.Uuid
+  hostname   String   @unique
+  verified   Boolean  @default(false)
+  isPrimary  Boolean  @default(false)
+  createdAt  DateTime @default(now()) @db.Timestamptz(3)
+  tenant     Tenant   @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
+  @@index([tenantId])
+}
+
+model TenantSettings {
+  tenantId                 String   @id @db.Uuid
+  onlinePaymentEnabled     Boolean  @default(false)
+  bookingWindowDays        Int      @default(30)
+  minBookingNoticeMinutes  Int      @default(60)
+  cancellationNoticeHours  Int      @default(12)
+  queueNotifyAhead         Int      @default(2) // notify patient when N patients remain ahead
+  slotIntervalMinutes      Int      @default(15)
+  updatedAt                DateTime @updatedAt @db.Timestamptz(3)
+  tenant                   Tenant   @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+}
+
+enum SubscriptionStatus {
+  TRIAL
+  ACTIVE
+  PAST_DUE
+  EXPIRED
+  CANCELLED
+}
+
+model Subscription {
+  id          String             @id @default(uuid()) @db.Uuid
+  tenantId    String             @db.Uuid
+  planId      String             @db.Uuid
+  status      SubscriptionStatus @default(TRIAL)
+  startsAt    DateTime           @db.Timestamptz(3)
+  endsAt      DateTime           @db.Timestamptz(3)
+  graceEndsAt DateTime?          @db.Timestamptz(3)
+  createdAt   DateTime           @default(now()) @db.Timestamptz(3)
+  tenant      Tenant             @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  plan        SubscriptionPlan   @relation(fields: [planId], references: [id], onDelete: Restrict)
+
+  @@index([tenantId, status])
+}
+
+model FeatureFlag {
+  id        String  @id @default(uuid()) @db.Uuid
+  tenantId  String  @db.Uuid
+  key       String
+  enabled   Boolean @default(true)
+  limit     Int?
+  tenant    Tenant  @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
+  @@unique([tenantId, key])
+}
+
+// ───────────────────────────── Identity ─────────────────────────────
+
+enum PlatformRole {
+  NONE
+  SAAS_OWNER
+}
+
+model User {
+  id            String             @id @default(uuid()) @db.Uuid
+  email         String             @unique
+  passwordHash  String
+  fullName      String
+  phone         String?
+  platformRole  PlatformRole       @default(NONE)
+  mfaSecret     String? // encrypted TOTP secret (Phase 1 backlog: enforce for privileged roles)
+  mfaEnabled    Boolean            @default(false)
+  isActive      Boolean            @default(true)
+  lastLoginAt   DateTime?          @db.Timestamptz(3)
+  createdAt     DateTime           @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime           @updatedAt @db.Timestamptz(3)
+  memberships   TenantMembership[]
+  refreshTokens RefreshToken[]
+}
+
+/** A patient's login identity (phone + OTP). Global; linked to per-tenant Patient records. */
+model PatientAccount {
+  id            String         @id @default(uuid()) @db.Uuid
+  phone         String         @unique // E.164
+  preferredLocale String       @default("ar")
+  createdAt     DateTime       @default(now()) @db.Timestamptz(3)
+  patients      Patient[]
+  refreshTokens RefreshToken[]
+}
+
+model RefreshToken {
+  id               String          @id @default(uuid()) @db.Uuid
+  tokenHash        String          @unique
+  userId           String?         @db.Uuid
+  patientAccountId String?         @db.Uuid
+  familyId         String          @db.Uuid // rotation family — reuse of a revoked token revokes the family
+  expiresAt        DateTime        @db.Timestamptz(3)
+  revokedAt        DateTime?       @db.Timestamptz(3)
+  createdAt        DateTime        @default(now()) @db.Timestamptz(3)
+  user             User?           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  patientAccount   PatientAccount? @relation(fields: [patientAccountId], references: [id], onDelete: Cascade)
+
+  @@index([familyId])
+}
+
+// ───────────────────────────── Tenant: organisation ─────────────────────────────
+
+model Branch {
+  id          String           @id @default(uuid()) @db.Uuid
+  tenantId    String           @db.Uuid
+  nameEn      String
+  nameAr      String
+  address     String?
+  phone       String?
+  isActive    Boolean          @default(true)
+  createdAt   DateTime         @default(now()) @db.Timestamptz(3)
+  tenant      Tenant           @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  schedules   DoctorSchedule[]
+  appointments Appointment[]
+  queueTickets QueueTicket[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId])
+}
+
+model Role {
+  id          String             @id @default(uuid()) @db.Uuid
+  tenantId    String             @db.Uuid
+  key         String // CLINIC_OWNER, RECEPTIONIST, or custom key
+  nameEn      String
+  nameAr      String
+  isSystem    Boolean            @default(false)
+  permissions String[]
+  createdAt   DateTime           @default(now()) @db.Timestamptz(3)
+  tenant      Tenant             @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  memberships TenantMembership[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, key])
+}
+
+model TenantMembership {
+  id         String   @id @default(uuid()) @db.Uuid
+  tenantId   String   @db.Uuid
+  userId     String   @db.Uuid
+  roleId     String   @db.Uuid
+  branchIds  String[] @db.Uuid // empty = all branches
+  isActive   Boolean  @default(true)
+  createdAt  DateTime @default(now()) @db.Timestamptz(3)
+  tenant     Tenant   @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  user       User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+  role       Role     @relation(fields: [tenantId, roleId], references: [tenantId, id], onDelete: Restrict)
+  doctor     Doctor?
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, userId])
+  @@index([userId])
+}
+
+model Doctor {
+  id            String             @id @default(uuid()) @db.Uuid
+  tenantId      String             @db.Uuid
+  membershipId  String?            @unique @db.Uuid
+  nameEn        String
+  nameAr        String
+  titleEn       String
+  titleAr       String
+  bioEn         String?
+  bioAr         String?
+  isBookable    Boolean            @default(true)
+  createdAt     DateTime           @default(now()) @db.Timestamptz(3)
+  tenant        Tenant             @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  membership    TenantMembership?  @relation(fields: [tenantId, membershipId], references: [tenantId, id], onDelete: Restrict)
+  services      DoctorService[]
+  schedules     DoctorSchedule[]
+  exceptions    ScheduleException[]
+  appointments  Appointment[]
+  queueTickets  QueueTicket[]
+  queueDays     QueueDay[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, membershipId])
+  @@index([tenantId])
+}
+
+model Service {
+  id              String          @id @default(uuid()) @db.Uuid
+  tenantId        String          @db.Uuid
+  nameEn          String
+  nameAr          String
+  durationMinutes Int
+  priceEgp        Decimal         @db.Decimal(12, 2)
+  isActive        Boolean         @default(true)
+  isPublic        Boolean         @default(true) // bookable online
+  createdAt       DateTime        @default(now()) @db.Timestamptz(3)
+  tenant          Tenant          @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  doctors         DoctorService[]
+  appointments    Appointment[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId])
+}
+
+model DoctorService {
+  tenantId  String  @db.Uuid
+  doctorId  String  @db.Uuid
+  serviceId String  @db.Uuid
+  doctor    Doctor  @relation(fields: [tenantId, doctorId], references: [tenantId, id], onDelete: Cascade)
+  service   Service @relation(fields: [tenantId, serviceId], references: [tenantId, id], onDelete: Cascade)
+
+  @@id([tenantId, doctorId, serviceId])
+}
+
+/** Weekly working hours. Times are local clinic time "HH:mm"; weekday 1=Mon … 7=Sun (ISO). */
+model DoctorSchedule {
+  id         String  @id @default(uuid()) @db.Uuid
+  tenantId   String  @db.Uuid
+  doctorId   String  @db.Uuid
+  branchId   String  @db.Uuid
+  weekday    Int
+  startTime  String
+  endTime    String
+  capacity   Int     @default(1) // concurrent patients per slot (1 = strict)
+  doctor     Doctor  @relation(fields: [tenantId, doctorId], references: [tenantId, id], onDelete: Cascade)
+  branch     Branch  @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Cascade)
+
+  @@index([tenantId, doctorId, weekday])
+}
+
+enum ScheduleExceptionType {
+  VACATION
+  BREAK
+  CLOSED
+}
+
+/** Blocks time: a vacation range, a break on a day, or a full closure. */
+model ScheduleException {
+  id        String                @id @default(uuid()) @db.Uuid
+  tenantId  String                @db.Uuid
+  doctorId  String                @db.Uuid
+  type      ScheduleExceptionType
+  startsAt  DateTime              @db.Timestamptz(3)
+  endsAt    DateTime              @db.Timestamptz(3)
+  reason    String?
+  doctor    Doctor                @relation(fields: [tenantId, doctorId], references: [tenantId, id], onDelete: Cascade)
+
+  @@index([tenantId, doctorId, startsAt])
+}
+
+// ───────────────────────────── Tenant: patients & booking ─────────────────────────────
+
+model Patient {
+  id               String          @id @default(uuid()) @db.Uuid
+  tenantId         String          @db.Uuid
+  patientAccountId String?         @db.Uuid
+  mrn              String // clinic file number
+  fullName         String
+  phone            String
+  dateOfBirth      DateTime?       @db.Date
+  emergencyContact String?
+  createdAt        DateTime        @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime        @updatedAt @db.Timestamptz(3)
+  tenant           Tenant          @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  account          PatientAccount? @relation(fields: [patientAccountId], references: [id], onDelete: SetNull)
+  appointments     Appointment[]
+  queueTickets     QueueTicket[]
+  waitingList      WaitingListEntry[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, mrn])
+  @@unique([tenantId, patientAccountId])
+  @@index([tenantId, phone])
+}
+
+enum AppointmentStatus {
+  BOOKED
+  CONFIRMED
+  CHECKED_IN
+  COMPLETED
+  CANCELLED
+  NO_SHOW
+  RESCHEDULED
+}
+
+enum AppointmentSource {
+  PATIENT_APP
+  WEBSITE
+  RECEPTION
+  CALL_CENTER
+  WALK_IN
+}
+
+enum PaymentMethod {
+  CLINIC
+  ONLINE
+}
+
+model Appointment {
+  id              String            @id @default(uuid()) @db.Uuid
+  tenantId        String            @db.Uuid
+  reference       String
+  branchId        String            @db.Uuid
+  doctorId        String            @db.Uuid
+  serviceId       String            @db.Uuid
+  patientId       String            @db.Uuid
+  startAt         DateTime          @db.Timestamptz(3)
+  endAt           DateTime          @db.Timestamptz(3)
+  serviceDate     DateTime          @db.Date // local clinic date
+  status          AppointmentStatus @default(BOOKED)
+  source          AppointmentSource
+  paymentMethod   PaymentMethod     @default(CLINIC)
+  priceEgp        Decimal           @db.Decimal(12, 2)
+  notes           String?
+  rescheduledFromId String?         @db.Uuid
+  cancelledAt     DateTime?         @db.Timestamptz(3)
+  cancelReason    String?
+  createdByUserId String?           @db.Uuid
+  createdAt       DateTime          @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime          @updatedAt @db.Timestamptz(3)
+  tenant          Tenant            @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  branch          Branch            @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict)
+  doctor          Doctor            @relation(fields: [tenantId, doctorId], references: [tenantId, id], onDelete: Restrict)
+  service         Service           @relation(fields: [tenantId, serviceId], references: [tenantId, id], onDelete: Restrict)
+  patient         Patient           @relation(fields: [tenantId, patientId], references: [tenantId, id], onDelete: Restrict)
+  queueTicket     QueueTicket?
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, reference])
+  @@index([tenantId, doctorId, serviceDate])
+  @@index([tenantId, patientId])
+  // + EXCLUDE constraint (no overlapping active appointments per doctor) in raw SQL migration
+}
+
+model WaitingListEntry {
+  id          String   @id @default(uuid()) @db.Uuid
+  tenantId    String   @db.Uuid
+  patientId   String   @db.Uuid
+  doctorId    String   @db.Uuid
+  serviceId   String   @db.Uuid
+  desiredDate DateTime @db.Date
+  notifiedAt  DateTime? @db.Timestamptz(3)
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+  patient     Patient  @relation(fields: [tenantId, patientId], references: [tenantId, id], onDelete: Cascade)
+
+  @@index([tenantId, doctorId, desiredDate])
+}
+
+// ───────────────────────────── Tenant: live queue ─────────────────────────────
+
+enum QueueState {
+  BOOKED
+  CONFIRMED
+  CHECKED_IN
+  WAITING
+  CALLED
+  IN_CONSULTATION
+  COMPLETED
+  SKIPPED
+  NO_SHOW
+  CANCELLED
+}
+
+/** Per doctor per day queue control: pause flag, delay, ticket counter. */
+model QueueDay {
+  tenantId     String   @db.Uuid
+  doctorId     String   @db.Uuid
+  serviceDate  DateTime @db.Date
+  lastNumber   Int      @default(0)
+  paused       Boolean  @default(false)
+  delayMinutes Int      @default(0)
+  updatedAt    DateTime @updatedAt @db.Timestamptz(3)
+  doctor       Doctor   @relation(fields: [tenantId, doctorId], references: [tenantId, id], onDelete: Restrict)
+
+  @@id([tenantId, doctorId, serviceDate])
+}
+
+model QueueTicket {
+  id              String       @id @default(uuid()) @db.Uuid
+  tenantId        String       @db.Uuid
+  branchId        String       @db.Uuid
+  doctorId        String       @db.Uuid
+  patientId       String       @db.Uuid
+  appointmentId   String?      @unique @db.Uuid
+  serviceDate     DateTime     @db.Date
+  number          Int
+  label           String // e.g. "A-007"
+  state           QueueState   @default(WAITING)
+  priority        Int          @default(0) // higher = earlier; set only by authorized staff (audited)
+  sortKey         Float // position within line; reorder writes new sortKey
+  expectedMinutes Int // service duration at check-in
+  checkedInAt     DateTime?    @db.Timestamptz(3)
+  calledAt        DateTime?    @db.Timestamptz(3)
+  startedAt       DateTime?    @db.Timestamptz(3)
+  completedAt     DateTime?    @db.Timestamptz(3)
+  callCount       Int          @default(0)
+  notifiedAhead   Boolean      @default(false)
+  createdAt       DateTime     @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime     @updatedAt @db.Timestamptz(3)
+  branch          Branch       @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict)
+  doctor          Doctor       @relation(fields: [tenantId, doctorId], references: [tenantId, id], onDelete: Restrict)
+  patient         Patient      @relation(fields: [tenantId, patientId], references: [tenantId, id], onDelete: Restrict)
+  appointment     Appointment? @relation(fields: [tenantId, appointmentId], references: [tenantId, id], onDelete: Restrict)
+  events          QueueEvent[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, appointmentId])
+  @@unique([tenantId, doctorId, serviceDate, number])
+  @@index([tenantId, doctorId, serviceDate, state])
+}
+
+model QueueEvent {
+  id          String      @id @default(uuid()) @db.Uuid
+  tenantId    String      @db.Uuid
+  ticketId    String      @db.Uuid
+  action      String
+  fromState   QueueState?
+  toState     QueueState
+  actorUserId String?     @db.Uuid
+  reason      String?
+  createdAt   DateTime    @default(now()) @db.Timestamptz(3)
+  ticket      QueueTicket @relation(fields: [tenantId, ticketId], references: [tenantId, id], onDelete: Cascade)
+
+  @@index([tenantId, ticketId])
+}
+
+// ───────────────────────────── Notifications, consent, audit ─────────────────────────────
+
+enum NotificationStatus {
+  QUEUED
+  SENT
+  FAILED
+  SKIPPED_NO_PROVIDER
+}
+
+model Notification {
+  id          String             @id @default(uuid()) @db.Uuid
+  tenantId    String             @db.Uuid
+  patientId   String?            @db.Uuid
+  channel     String // SMS | WHATSAPP | PUSH
+  template    String // e.g. booking_confirmed — content never includes clinical details
+  payload     Json
+  status      NotificationStatus @default(QUEUED)
+  error       String?
+  createdAt   DateTime           @default(now()) @db.Timestamptz(3)
+  sentAt      DateTime?          @db.Timestamptz(3)
+
+  @@index([tenantId, createdAt])
+}
+
+model Consent {
+  id         String   @id @default(uuid()) @db.Uuid
+  tenantId   String   @db.Uuid
+  patientId  String   @db.Uuid
+  type       String // e.g. TERMS, PRIVACY, MARKETING_SMS
+  version    String
+  granted    Boolean
+  recordedAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([tenantId, patientId])
+}
+
+/** Append-only. tenantId is null for platform-level events. Never contains clinical content or secrets. */
+model AuditLog {
+  id          String   @id @default(uuid()) @db.Uuid
+  tenantId    String?  @db.Uuid
+  actorType   String // USER | PATIENT | SYSTEM
+  actorId     String?  @db.Uuid
+  action      String
+  entityType  String
+  entityId    String?
+  metadata    Json?
+  ip          String?
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([tenantId, createdAt])
+  @@index([entityType, entityId])
+}

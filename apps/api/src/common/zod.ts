@@ -1,0 +1,44 @@
+import { applyDecorators, ArgumentMetadata, BadRequestException, Body, PipeTransform, Query } from '@nestjs/common';
+import { ApiBody, ApiQuery } from '@nestjs/swagger';
+import { z } from 'zod/v4';
+
+class ZodPipe<T extends z.ZodType> implements PipeTransform {
+  constructor(private readonly schema: T) {}
+  transform(value: unknown, _meta: ArgumentMetadata): z.infer<T> {
+    const r = this.schema.safeParse(value ?? {});
+    if (!r.success) {
+      throw new BadRequestException({
+        code: 'VALIDATION_FAILED',
+        message: 'Request validation failed',
+        details: r.error.issues.map((i) => ({ path: i.path.join('.'), message: i.message })),
+      });
+    }
+    return r.data;
+  }
+}
+
+/** Validated request body; the zod schema is also published in OpenAPI. */
+export const ZBody = (schema: z.ZodType) => Body(new ZodPipe(schema));
+export const ZQuery = (schema: z.ZodType) => Query(new ZodPipe(schema));
+
+export const ApiZodBody = (schema: z.ZodType) =>
+  applyDecorators(ApiBody({ schema: z.toJSONSchema(schema, { io: 'input', unrepresentable: 'any' }) as any }));
+
+export const ApiZodQuery = (schema: z.ZodObject<any>) =>
+  applyDecorators(
+    ...Object.entries(schema.shape).map(([name, s]) =>
+      ApiQuery({ name, required: !(s as z.ZodType).safeParse(undefined).success, schema: z.toJSONSchema(s as z.ZodType, { io: 'input', unrepresentable: 'any' }) as any }),
+    ),
+  );
+
+// Common field schemas
+export const zUuid = z.string().uuid();
+export const zDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Expected YYYY-MM-DD');
+export const zTime = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Expected HH:mm');
+/** Egyptian mobile numbers, normalised to E.164 (+20…). Accepts 01xxxxxxxxx or +201xxxxxxxxx. */
+export const zPhone = z
+  .string()
+  .trim()
+  .transform((v) => v.replace(/[\s-]/g, ''))
+  .transform((v) => (v.startsWith('0') ? `+2${v}` : v.startsWith('20') ? `+${v}` : v))
+  .pipe(z.string().regex(/^\+20(10|11|12|15)\d{8}$/, 'Expected an Egyptian mobile number'));
