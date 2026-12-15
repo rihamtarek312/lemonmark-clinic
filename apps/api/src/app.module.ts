@@ -62,7 +62,7 @@ const redisUrl = new URL(env().REDIS_URL);
     // the Redis-backed OTP limits directly. Use Redis storage when running more than one API instance.
     ThrottlerModule.forRoot({ throttlers: [{ ttl: 60_000, limit: 300 }], skipIf: () => env().NODE_ENV === 'test' }),
     BullModule.forRoot({
-      connection: { host: redisUrl.hostname, port: Number(redisUrl.port || 6379), password: redisUrl.password || undefined },
+      connection: { host: redisUrl.hostname, port: Number(redisUrl.port || 6379), username: redisUrl.username || undefined, password: decodeURIComponent(redisUrl.password) || undefined, family: 0 },
       prefix: 'lm',
     }),
     NotificationsModule,

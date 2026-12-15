@@ -15,7 +15,7 @@ class RedisCloser implements OnModuleDestroy {
 @Global()
 @Module({
   providers: [
-    { provide: REDIS, useFactory: () => new Redis(env().REDIS_URL, { maxRetriesPerRequest: 3, lazyConnect: false }) },
+    { provide: REDIS, useFactory: () => new Redis(env().REDIS_URL, { maxRetriesPerRequest: 3, lazyConnect: false, family: 0 }) },
     RedisCloser,
   ],
   exports: [REDIS],
