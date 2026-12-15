@@ -252,6 +252,7 @@ model Doctor {
   appointments  Appointment[]
   queueTickets  QueueTicket[]
   queueDays     QueueDay[]
+  encounters    Encounter[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, membershipId])
@@ -340,6 +341,10 @@ model Patient {
   appointments     Appointment[]
   queueTickets     QueueTicket[]
   waitingList      WaitingListEntry[]
+  historyVersions  MedicalHistoryVersion[]
+  encounters       Encounter[]
+  labResults       LabResult[]
+  ultrasounds      UltrasoundRecord[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, mrn])
@@ -549,4 +554,182 @@ model AuditLog {
 
   @@index([tenantId, createdAt])
   @@index([entityType, entityId])
+}
+
+// ───────────────────────────── Phase 3: electronic medical record ─────────────────────────────
+// Rules: finalized clinical documents are immutable (enforced by DB triggers); corrections are new
+// versions (amendments) that point to the version they supersede. Nothing is ever overwritten.
+
+/** Versioned medical background. The latest row per patient is current; older rows are history. */
+model MedicalHistoryVersion {
+  id                 String   @id @default(uuid()) @db.Uuid
+  tenantId           String   @db.Uuid
+  patientId          String   @db.Uuid
+  version            Int
+  bloodGroup         String?
+  allergies          String[]
+  chronicConditions  String?
+  surgicalHistory    String?
+  familyHistory      String?
+  gynecologicHistory String? // menarche, cycle pattern, contraception, etc. (free text, clinician-entered)
+  obstetricSummary   String? // e.g. G2 P1 A1 (free text)
+  gravida            Int?
+  para               Int?
+  abortions          Int?
+  currentMedications String?
+  notes              String?
+  recordedByUserId   String   @db.Uuid
+  createdAt          DateTime @default(now()) @db.Timestamptz(3)
+  patient            Patient  @relation(fields: [tenantId, patientId], references: [tenantId, id], onDelete: Restrict)
+
+  @@unique([tenantId, patientId, version])
+  @@index([tenantId, patientId])
+}
+
+enum EncounterStatus {
+  DRAFT
+  FINALIZED
+  AMENDED // superseded by a newer finalized amendment
+}
+
+model Encounter {
+  id                String          @id @default(uuid()) @db.Uuid
+  tenantId          String          @db.Uuid
+  patientId         String          @db.Uuid
+  doctorId          String          @db.Uuid
+  appointmentId     String?         @db.Uuid
+  status            EncounterStatus @default(DRAFT)
+  encounterDate     DateTime        @db.Timestamptz(3)
+  chiefComplaint    String?
+  bpSystolic        Int?
+  bpDiastolic       Int?
+  pulse             Int?
+  temperatureC      Decimal?        @db.Decimal(4, 1)
+  weightKg          Decimal?        @db.Decimal(5, 1)
+  heightCm          Decimal?        @db.Decimal(5, 1)
+  examination       String?
+  assessment        String?
+  plan              String?
+  followUpDate      DateTime?       @db.Date
+  supersedesId      String?         @db.Uuid
+  amendmentReason   String?
+  createdByUserId   String          @db.Uuid
+  finalizedByUserId String?         @db.Uuid
+  finalizedAt       DateTime?       @db.Timestamptz(3)
+  createdAt         DateTime        @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime        @updatedAt @db.Timestamptz(3)
+  patient           Patient         @relation(fields: [tenantId, patientId], references: [tenantId, id], onDelete: Restrict)
+  doctor            Doctor          @relation(fields: [tenantId, doctorId], references: [tenantId, id], onDelete: Restrict)
+  diagnoses         Diagnosis[]
+  prescriptions     Prescription[]
+  labOrders         LabOrder[]
+  ultrasounds       UltrasoundRecord[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId, patientId, encounterDate])
+  @@index([tenantId, doctorId, status])
+}
+
+model Diagnosis {
+  id          String    @id @default(uuid()) @db.Uuid
+  tenantId    String    @db.Uuid
+  encounterId String    @db.Uuid
+  code        String? // optional ICD-10 code entered by the clinician
+  description String
+  isPrimary   Boolean   @default(false)
+  encounter   Encounter @relation(fields: [tenantId, encounterId], references: [tenantId, id], onDelete: Cascade)
+
+  @@index([tenantId, encounterId])
+}
+
+enum DocumentStatus {
+  DRAFT
+  FINAL
+}
+
+/** Doses and instructions are typed by the prescribing clinician. The system never computes or changes them. */
+model Prescription {
+  id          String             @id @default(uuid()) @db.Uuid
+  tenantId    String             @db.Uuid
+  encounterId String             @db.Uuid
+  patientId   String             @db.Uuid
+  status      DocumentStatus     @default(DRAFT)
+  notes       String?
+  issuedAt    DateTime?          @db.Timestamptz(3)
+  createdAt   DateTime           @default(now()) @db.Timestamptz(3)
+  encounter   Encounter          @relation(fields: [tenantId, encounterId], references: [tenantId, id], onDelete: Cascade)
+  items       PrescriptionItem[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId, patientId])
+}
+
+model PrescriptionItem {
+  id             String       @id @default(uuid()) @db.Uuid
+  tenantId       String       @db.Uuid
+  prescriptionId String       @db.Uuid
+  position       Int
+  drugName       String
+  strength       String?
+  dose           String
+  route          String?
+  frequency      String
+  duration       String?
+  instructions   String?
+  prescription   Prescription @relation(fields: [tenantId, prescriptionId], references: [tenantId, id], onDelete: Cascade)
+
+  @@index([tenantId, prescriptionId])
+}
+
+model LabOrder {
+  id          String      @id @default(uuid()) @db.Uuid
+  tenantId    String      @db.Uuid
+  encounterId String      @db.Uuid
+  patientId   String      @db.Uuid
+  tests       String[]
+  notes       String?
+  createdAt   DateTime    @default(now()) @db.Timestamptz(3)
+  encounter   Encounter   @relation(fields: [tenantId, encounterId], references: [tenantId, id], onDelete: Cascade)
+  results     LabResult[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId, patientId])
+}
+
+model LabResult {
+  id               String    @id @default(uuid()) @db.Uuid
+  tenantId         String    @db.Uuid
+  patientId        String    @db.Uuid
+  labOrderId       String?   @db.Uuid
+  testName         String
+  value            String
+  unit             String?
+  referenceRange   String?
+  flag             String? // LOW | HIGH | ABNORMAL — entered by staff, not computed
+  takenAt          DateTime  @db.Timestamptz(3)
+  visibleToPatient Boolean   @default(false)
+  recordedByUserId String    @db.Uuid
+  createdAt        DateTime  @default(now()) @db.Timestamptz(3)
+  patient          Patient   @relation(fields: [tenantId, patientId], references: [tenantId, id], onDelete: Restrict)
+  labOrder         LabOrder? @relation(fields: [tenantId, labOrderId], references: [tenantId, id], onDelete: Restrict)
+
+  @@index([tenantId, patientId, takenAt])
+}
+
+model UltrasoundRecord {
+  id               String     @id @default(uuid()) @db.Uuid
+  tenantId         String     @db.Uuid
+  patientId        String     @db.Uuid
+  encounterId      String?    @db.Uuid
+  kind             String // PELVIC | OBSTETRIC | FOLLICULAR | TRANSVAGINAL | OTHER
+  findings         String
+  impression       String?
+  visibleToPatient Boolean    @default(false)
+  recordedByUserId String     @db.Uuid
+  performedAt      DateTime   @db.Timestamptz(3)
+  createdAt        DateTime   @default(now()) @db.Timestamptz(3)
+  patient          Patient    @relation(fields: [tenantId, patientId], references: [tenantId, id], onDelete: Restrict)
+  encounter        Encounter? @relation(fields: [tenantId, encounterId], references: [tenantId, id], onDelete: Restrict)
+
+  @@index([tenantId, patientId, performedAt])
 }

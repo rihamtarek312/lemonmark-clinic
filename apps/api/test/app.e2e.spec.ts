@@ -401,3 +401,89 @@ describe('MFA for privileged staff', () => {
     }
   });
 });
+
+describe('Electronic medical record', () => {
+  it('a doctor documents, finalizes and amends a visit; finalized records are immutable; patient sees only released items', async () => {
+    const h = auth(A.ownerToken, A.tenantId);
+    // Doctor account linked to the doctor profile.
+    const email = `dr@${A.slug}.test`;
+    await api(app).post('/v1/clinic/staff').set(h).send({ email, fullName: 'Dr', roleKey: 'DOCTOR', temporaryPassword: PASSWORD });
+    const staff = await api(app).get('/v1/clinic/staff').set(h);
+    const m = staff.body.find((x: any) => x.user.email === email);
+    expect((await api(app).patch(`/v1/clinic/doctors/${A.doctorId}`).set(h).send({ membershipId: m.id })).status).toBe(200);
+    const dr = auth((await login(app, email)).accessToken, A.tenantId);
+
+    // Patient with an app account.
+    const tok = await patientLogin('+201099999070');
+    const joined = await api(app).post('/v1/me/clinics/join').set(auth(tok)).send({ clinicCode: A.clinicCode, fullName: 'EMR Patient' });
+    const patientId = joined.body.patient.id;
+
+    // Reception and marketing cannot open the chart.
+    expect((await api(app).get(`/v1/clinical/patients/${patientId}/chart`).set(auth(A.receptionToken, A.tenantId))).status).toBe(403);
+    expect((await api(app).get(`/v1/clinical/patients/${patientId}/chart`).set(auth(A.marketingToken, A.tenantId))).status).toBe(403);
+    // Another clinic's doctor cannot reach it either.
+    expect((await api(app).get(`/v1/clinical/patients/${patientId}/chart`).set(auth(B.ownerToken, B.tenantId))).status).toBe(404);
+
+    expect((await api(app).put(`/v1/clinical/patients/${patientId}/history`).set(dr).send({ allergies: ['Penicillin'], gravida: 2, para: 1 })).status).toBe(200);
+    expect((await api(app).put(`/v1/clinical/patients/${patientId}/history`).set(dr).send({ allergies: ['Penicillin', 'Latex'] })).status).toBe(200);
+    const versions = await api(app).get(`/v1/clinical/patients/${patientId}/history/versions`).set(dr);
+    expect(versions.body.map((v: any) => v.version)).toEqual([2, 1]);
+
+    const enc = await api(app).post('/v1/clinical/encounters').set(dr).send({ patientId });
+    expect(enc.status).toBe(201);
+    const patch = await api(app).patch(`/v1/clinical/encounters/${enc.body.id}`).set(dr).send({
+      chiefComplaint: 'Follow-up', bpSystolic: 118, bpDiastolic: 76, assessment: 'Clinician notes',
+      diagnoses: [{ description: 'Example diagnosis', code: 'Z00.0', isPrimary: true }],
+      prescription: { items: [{ drugName: 'Drug A', dose: '1 tablet', frequency: 'twice daily', duration: '5 days' }] },
+      labTests: ['CBC'],
+    });
+    expect(patch.status).toBe(200);
+    expect(patch.body.prescriptions[0].items).toHaveLength(1);
+
+    // Nothing released yet.
+    let rec = await api(app).get('/v1/me/records').set(auth(tok, A.tenantId));
+    expect(rec.body.prescriptions).toHaveLength(0);
+
+    expect((await api(app).post(`/v1/clinical/encounters/${enc.body.id}/finalize`).set(dr)).status).toBe(200);
+    const late = await api(app).patch(`/v1/clinical/encounters/${enc.body.id}`).set(dr).send({ assessment: 'changed' });
+    expect(late.status).toBe(409);
+    expect(late.body.error.code).toBe('RECORD_LOCKED');
+
+    // Database-level immutability, even for a direct SQL write by the app role.
+    const blocked = await asAppRole(async (c) => {
+      await c.query('BEGIN');
+      await c.query(`SELECT set_config('app.tenant_id', $1, true)`, [A.tenantId]);
+      try {
+        await c.query(`UPDATE "Encounter" SET "assessment" = 'tampered' WHERE id = $1`, [enc.body.id]);
+        return false;
+      } catch {
+        return true;
+      } finally {
+        await c.query('ROLLBACK');
+      }
+    });
+    expect(blocked).toBe(true);
+
+    rec = await api(app).get('/v1/me/records').set(auth(tok, A.tenantId));
+    expect(rec.body.prescriptions[0].items[0].drugName).toBe('Drug A');
+    expect(JSON.stringify(rec.body)).not.toMatch(/Clinician notes|Example diagnosis/);
+
+    const lab = await api(app).post(`/v1/clinical/patients/${patientId}/lab-results`).set(dr).send({ testName: 'Hb', value: '12.1', unit: 'g/dL', takenAt: new Date().toISOString() });
+    rec = await api(app).get('/v1/me/records').set(auth(tok, A.tenantId));
+    expect(rec.body.labs).toHaveLength(0);
+    await api(app).patch(`/v1/clinical/lab-results/${lab.body.id}/share`).set(dr).send({ visibleToPatient: true });
+    rec = await api(app).get('/v1/me/records').set(auth(tok, A.tenantId));
+    expect(rec.body.labs).toHaveLength(1);
+
+    // Amendment: reason required; original becomes AMENDED once the correction is finalized.
+    expect((await api(app).post(`/v1/clinical/encounters/${enc.body.id}/amend`).set(dr).send({ reason: 'x' })).status).toBe(400);
+    const am = await api(app).post(`/v1/clinical/encounters/${enc.body.id}/amend`).set(dr).send({ reason: 'Corrected blood pressure' });
+    expect(am.status).toBe(201);
+    await api(app).patch(`/v1/clinical/encounters/${am.body.id}`).set(dr).send({ bpSystolic: 120 });
+    await api(app).post(`/v1/clinical/encounters/${am.body.id}/finalize`).set(dr);
+    const chart = await api(app).get(`/v1/clinical/patients/${patientId}/chart`).set(dr);
+    const statuses = chart.body.encounters.map((e: any) => [e.id === enc.body.id ? 'orig' : 'new', e.status]);
+    expect(statuses).toEqual(expect.arrayContaining([['orig', 'AMENDED'], ['new', 'FINALIZED']]));
+    expect(chart.body.history.allergies).toEqual(['Penicillin', 'Latex']);
+  });
+});

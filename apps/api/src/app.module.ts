@@ -32,6 +32,7 @@ import { QueueViewsService } from './queue/queue-views.service';
 import { QueueGateway } from './queue/queue.gateway';
 import { QueueService } from './queue/queue.service';
 import { QueueController } from './queue/queue.controller';
+import { ClinicalController } from './clinical/clinical.controller';
 
 @ApiTags('health')
 @Controller('health')
@@ -64,7 +65,7 @@ const redisUrl = new URL(env().REDIS_URL);
   ],
   controllers: [
     HealthController, AuthController, PlatformController, PlatformAdminController, ClinicController, ClinicAdminController, PublicController,
-    AppointmentsController, PatientsController, PatientPortalController, QueueController,
+    AppointmentsController, PatientsController, PatientPortalController, QueueController, ClinicalController,
   ],
   providers: [
     TokensService, TenantAccessService, OtpService, MfaService, AvailabilityService, AppointmentsService,

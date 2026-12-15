@@ -27,9 +27,16 @@
 - [ ] Product name / app store listing names
 - [ ] Decision: cancellation window and booking-window defaults per clinic (currently 12 h / 30 days, configurable)
 
+## Done (sprint 2)
+- [x] Clinic administration UI: settings/branding, branches, services, doctors, working hours, vacations, staff, roles, activity log, setup wizard
+- [x] SaaS owner portal: overview/MRR, clinics, create clinic, renew/change plan, modules, domains, plans, security log
+- [x] TOTP MFA (mandatory for privileged roles in production), staff MFA reset, session revocation on deactivation
+- [x] EMR: versioned medical background, visits with vitals/exam/diagnoses/prescription/lab requests, sign & finalize, amendments with reason, DB-enforced immutability, lab results & ultrasound reports with explicit sharing, audited chart access, printable prescription, doctor worklist
+- [x] Patient app records tab (released items only)
+- [x] GitHub repository + CI workflow
+
 ## Open: engineering
-- [ ] Web UIs for the SaaS owner portal and clinic administration / setup wizard
-- [ ] MFA (TOTP) enforcement for privileged staff
+- [ ] Medical file uploads (S3, expiring URLs) — needs storage credentials
 - [ ] Web E2E tests (Playwright) and mobile tests
 - [ ] iOS bundle verification on macOS (Android bundle verified via `expo export`)
 - [ ] Redis throttler storage; structured logging; metrics/health dashboard

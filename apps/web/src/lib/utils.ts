@@ -46,3 +46,10 @@ export function clinicLocalToIso(local: string, tz = CLINIC_TZ) {
   const first = guess - tzOffsetMinutes(tz, new Date(guess)) * 60000;
   return new Date(guess - tzOffsetMinutes(tz, new Date(first)) * 60000).toISOString();
 }
+
+export const ageOf = (dob: string | null | undefined) => {
+  if (!dob) return null;
+  const d = new Date(dob);
+  const n = new Date();
+  return n.getFullYear() - d.getFullYear() - (n < new Date(n.getFullYear(), d.getMonth(), d.getDate()) ? 1 : 0);
+};

@@ -33,10 +33,14 @@ async function main() {
   const old = await db.tenant.findUnique({ where: { slug: 'demo-clinic' } });
   if (old) {
     const t = old.id;
-    for (const table of ['QueueEvent', 'QueueTicket', 'QueueDay', 'WaitingListEntry', 'Appointment', 'Notification', 'Consent', 'AuditLog', 'Patient', 'ScheduleException', 'DoctorSchedule', 'DoctorService', 'Doctor', 'Service', 'TenantMembership', 'Role', 'Branch', 'FeatureFlag', 'Subscription', 'TenantSettings', 'TenantDomain']) {
-      await db.$executeRawUnsafe(`DELETE FROM "${table}" WHERE "tenantId" = $1::uuid`, t);
-    }
-    await db.tenant.delete({ where: { id: t } });
+    // Demo reset only: bypass immutability triggers (superuser, this transaction only).
+    await db.$transaction(async (tx) => {
+      await tx.$executeRawUnsafe(`SET LOCAL session_replication_role = replica`);
+      for (const table of ['PrescriptionItem', 'Prescription', 'Diagnosis', 'LabResult', 'LabOrder', 'UltrasoundRecord', 'Encounter', 'MedicalHistoryVersion', 'QueueEvent', 'QueueTicket', 'QueueDay', 'WaitingListEntry', 'Appointment', 'Notification', 'Consent', 'AuditLog', 'Patient', 'ScheduleException', 'DoctorSchedule', 'DoctorService', 'Doctor', 'Service', 'TenantMembership', 'Role', 'Branch', 'FeatureFlag', 'Subscription', 'TenantSettings', 'TenantDomain']) {
+        await tx.$executeRawUnsafe(`DELETE FROM "${table}" WHERE "tenantId" = $1::uuid`, t);
+      }
+      await tx.tenant.delete({ where: { id: t } });
+    }, { timeout: 60000 });
   }
 
   const plans = [
@@ -180,9 +184,37 @@ async function main() {
   }
   await db.queueDay.create({ data: { tenantId: T, doctorId: doctor.id, serviceDate: new Date(`${today}T00:00:00Z`), lastNumber: 6 } });
 
+  // Synthetic medical records (fictional) for a few patients: background + one signed past visit.
+  const drUser = await db.user.findUniqueOrThrow({ where: { email: 'doctor@clinic.demo' } });
+  for (let i = 0; i < 8; i++) {
+    const pt = patients[i];
+    await db.medicalHistoryVersion.create({
+      data: {
+        tenantId: T, patientId: pt.id, version: 1, recordedByUserId: drUser.id,
+        bloodGroup: ['A+', 'O+', 'B+', 'AB+'][i % 4], allergies: i % 3 === 0 ? ['Penicillin'] : [],
+        gravida: i % 4, para: Math.max(0, (i % 4) - 1), abortions: i % 4 > 1 ? 1 : 0,
+        gynecologicHistory: 'Demo: regular cycles (synthetic data).',
+      },
+    });
+    const visitDay = now.minus({ days: 10 + i });
+    const enc = await db.encounter.create({
+      data: {
+        tenantId: T, patientId: pt.id, doctorId: doctor.id, encounterDate: visitDay.toJSDate(), createdByUserId: drUser.id,
+        chiefComplaint: 'Routine follow-up (demo)', bpSystolic: 110 + i, bpDiastolic: 70 + (i % 5), weightKg: 60 + i,
+        assessment: 'Synthetic demo note.', plan: 'Review in 4 weeks (demo).',
+      },
+    });
+    await db.diagnosis.create({ data: { tenantId: T, encounterId: enc.id, description: 'Demo diagnosis (synthetic)', isPrimary: true } });
+    const rx = await db.prescription.create({ data: { tenantId: T, encounterId: enc.id, patientId: pt.id } });
+    await db.prescriptionItem.create({ data: { tenantId: T, prescriptionId: rx.id, position: 0, drugName: 'Demo medicine', dose: '1 tablet', frequency: 'once daily', duration: '30 days' } });
+    await db.prescription.update({ where: { id: rx.id }, data: { status: 'FINAL', issuedAt: visitDay.toJSDate() } });
+    await db.encounter.update({ where: { id: enc.id }, data: { status: 'FINALIZED', finalizedAt: visitDay.toJSDate(), finalizedByUserId: drUser.id } });
+    await db.labResult.create({ data: { tenantId: T, patientId: pt.id, testName: 'Hemoglobin', value: String(11 + (i % 3)), unit: 'g/dL', referenceRange: '12–16', takenAt: visitDay.toJSDate(), visibleToPatient: i % 2 === 0, recordedByUserId: drUser.id } });
+  }
+
   console.log('Seeded demo tenant "demo-clinic" (clinic code DEMO26) with synthetic data.');
   console.log('Demo staff logins (password = SEED_DEMO_PASSWORD): ' + staff.map((s) => s.email).join(', ') + ', owner@platform.demo');
-  console.log('Not yet seeded (models arrive in Phases 3–4): pregnancy, IVF cycles, invoices/payments, CRM leads.');
+  console.log('Not yet seeded: pregnancy, IVF cycles, invoices/payments, CRM leads.');
 }
 
 main()

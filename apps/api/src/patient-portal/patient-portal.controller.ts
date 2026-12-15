@@ -133,6 +133,36 @@ export class PatientPortalController {
     return { id: e.id };
   }
 
+  /**
+   * Records the clinic has released to the patient: final prescriptions, and lab / ultrasound
+   * results a clinician explicitly shared. Drafts, notes and unshared results never appear here.
+   */
+  @PatientAuth()
+  @ApiHeader({ name: 'X-Tenant-Id', required: true })
+  @Get('records')
+  records(@CurrentTenant() t: TenantContext, @CurrentPrincipal() p: Principal) {
+    return this.db.withTenant(t.tenantId, async (tx) => {
+      const [prescriptions, labs, ultrasounds] = await Promise.all([
+        tx.prescription.findMany({
+          where: { tenantId: t.tenantId, patientId: t.patientId!, status: 'FINAL', encounter: { status: 'FINALIZED' } },
+          orderBy: { issuedAt: 'desc' },
+          select: {
+            id: true, issuedAt: true, notes: true,
+            items: { orderBy: { position: 'asc' }, select: { drugName: true, strength: true, dose: true, route: true, frequency: true, duration: true, instructions: true } },
+            encounter: { select: { doctor: { select: { nameAr: true, nameEn: true } } } },
+          },
+        }),
+        tx.labResult.findMany({ where: { tenantId: t.tenantId, patientId: t.patientId!, visibleToPatient: true }, orderBy: { takenAt: 'desc' }, select: { id: true, testName: true, value: true, unit: true, referenceRange: true, flag: true, takenAt: true } }),
+        tx.ultrasoundRecord.findMany({ where: { tenantId: t.tenantId, patientId: t.patientId!, visibleToPatient: true }, orderBy: { performedAt: 'desc' }, select: { id: true, kind: true, findings: true, impression: true, performedAt: true } }),
+      ]);
+      await this.audit.record(tx, { tenantId: t.tenantId, actor: p, action: 'patient.records_view', entityType: 'Patient', entityId: t.patientId });
+      return {
+        prescriptions: prescriptions.map((r) => ({ id: r.id, issuedAt: r.issuedAt, notes: r.notes, items: r.items, doctor: { ar: r.encounter.doctor.nameAr, en: r.encounter.doctor.nameEn } })),
+        labs, ultrasounds,
+      };
+    });
+  }
+
   @PatientAuth()
   @ApiHeader({ name: 'X-Tenant-Id', required: true })
   @Get('queue')

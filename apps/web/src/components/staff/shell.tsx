@@ -2,7 +2,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useState } from 'react';
-import { Building2, CalendarDays, CalendarPlus, ClipboardList, History, LayoutGrid, ListOrdered, LogOut, Menu, Settings, ShieldCheck, Stethoscope, Tags, UserCog, Users, Wand2, X } from 'lucide-react';
+import { HeartPulse, Building2, CalendarDays, CalendarPlus, ClipboardList, History, LayoutGrid, ListOrdered, LogOut, Menu, Settings, ShieldCheck, Stethoscope, Tags, UserCog, Users, Wand2, X } from 'lucide-react';
 import { PERMISSIONS as P } from '@lm/shared';
 import { useI18n } from '@/lib/i18n';
 import { useSession } from '@/lib/session';
@@ -17,6 +17,7 @@ export function StaffShell({ children }: { children: React.ReactNode }) {
 
   const items = [
     { href: 'reception', label: t.nav.reception, icon: LayoutGrid, perm: P.APPOINTMENT_READ },
+    { href: 'doctor', label: t.clinical.doctorPortal, icon: HeartPulse, perm: P.CLINICAL_READ },
     { href: 'queue', label: t.nav.queue, icon: ListOrdered, perm: P.QUEUE_READ },
     { href: 'appointments', label: t.nav.calendar, icon: CalendarDays, perm: P.APPOINTMENT_READ },
     { href: 'appointments/new', label: t.nav.newAppointment, icon: CalendarPlus, perm: P.APPOINTMENT_MANAGE },
@@ -64,7 +65,7 @@ export function StaffShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="flex min-h-dvh">
-      <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col border-e border-line bg-surface lg:flex">
+      <aside className="sticky top-0 hidden h-dvh w-60 print:!hidden shrink-0 flex-col border-e border-line bg-surface lg:flex">
         <div className="flex h-14 items-center gap-2.5 border-b border-line px-4">
           <div className="flex size-7 items-center justify-center rounded-md bg-primary text-xs font-semibold text-primary-fg" aria-hidden>{pick(s.membership.tenant.name, locale).replace(/^(عيادة|مركز)\s+/, '').trim().charAt(0)}</div>
           <div className="min-w-0">
@@ -98,7 +99,7 @@ export function StaffShell({ children }: { children: React.ReactNode }) {
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-line bg-surface px-4 lg:hidden">
+        <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-line bg-surface px-4 lg:hidden print:hidden">
           <button onClick={() => setOpen(true)} className="rounded-md p-2 text-muted hover:bg-soft" aria-label="Menu" aria-expanded={open}>
             <Menu className="size-5" />
           </button>
@@ -125,7 +126,7 @@ export function StaffShell({ children }: { children: React.ReactNode }) {
             </div>
           </div>
         )}
-        <main className="flex-1 px-4 py-5 sm:px-6 lg:px-8">{children}</main>
+        <main className="flex-1 px-4 py-5 sm:px-6 lg:px-8 print:p-0">{children}</main>
       </div>
     </div>
   );
