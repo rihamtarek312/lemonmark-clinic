@@ -24,6 +24,8 @@
 - [ ] Paymob account (API key, integration ids, HMAC secret) for Phase 4
 - [ ] S3-compatible storage (bucket, region, keys) for medical files
 - [ ] Production hosting, domains/subdomains per clinic, TLS
+- [ ] Paymob account (online payments stay disabled until a real provider is connected)
+- [ ] Accountant review of invoice format / tax requirements (e-invoicing) before go-live
 - [ ] Product name / app store listing names
 - [ ] Decision: cancellation window and booking-window defaults per clinic (currently 12 h / 30 days, configurable)
 
@@ -34,6 +36,9 @@
 - [x] EMR: versioned medical background, visits with vitals/exam/diagnoses/prescription/lab requests, sign & finalize, amendments with reason, DB-enforced immutability, lab results & ultrasound reports with explicit sharing, audited chart access, printable prescription, doctor worklist
 - [x] Patient app records tab (released items only)
 - [x] GitHub repository + CI workflow
+- [x] Pregnancy tracker (EDD suggestion → clinician confirmation, antenatal visits, schedule, delivery) and IVF cycles (protocol/consent gates, medications, follicle scans, retrieval, embryology with witness ≠ performer, transfer, cryo), patient app views
+- [x] Finance: invoices with server-side pricing, discounts/price overrides only with finance permission + reason, idempotent payments with row lock and overpayment guard, refunds (finance.manage), void only when nothing is paid, daily cashier open/close with expected vs counted cash, expenses, reports (by method/service/doctor/branch/day) with print and Excel export, invoice button on reception
+- [x] CRM: leads pipeline (kanban), activities, follow-up tasks, campaigns with spend, link lead → booking reference with automatic stage from attendance, conversion/cost/attributed-revenue reports, anonymised patient feedback (rating from patient app after a completed visit)
 
 ## Open: engineering
 - [ ] Medical file uploads (S3, expiring URLs) — needs storage credentials

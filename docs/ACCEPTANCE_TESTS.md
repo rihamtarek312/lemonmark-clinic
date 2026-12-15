@@ -16,5 +16,7 @@ Run with `pnpm test`. This needs PostgreSQL with the `lm_clinic_test` database m
 | Notifications carry no clinical details | `Auth & audit › booking confirmation messages…` | ✅ |
 | Arabic RTL / English LTR work | Manual: screenshot pass over 10 screens in both languages, no console errors | ✅ manual |
 | Doctor finalizes encounter; patient views approved records | — | Phase 3 |
-| Payment transactions recorded accurately | — | Phase 4 |
+| Payment transactions recorded accurately | `Finance › invoices, idempotent cash payments, refunds, void rules and daily cash closing` (retry with same key, concurrent payments, overpayment, refund limit, cashier difference, Excel export) | ✅ |
 | Restore from tested backup | — | Phase 5 |
+
+| Marketing sees no clinical data; feedback anonymised | `CRM › tracks leads to attendance without exposing clinical data, and anonymises feedback` | ✅ |

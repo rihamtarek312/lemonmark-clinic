@@ -36,7 +36,7 @@ async function main() {
     // Demo reset only: bypass immutability triggers (superuser, this transaction only).
     await db.$transaction(async (tx) => {
       await tx.$executeRawUnsafe(`SET LOCAL session_replication_role = replica`);
-      for (const table of ['CryoRecord', 'EmbryoTransfer', 'Embryo', 'EggRetrieval', 'FollicleScan', 'IvfMedication', 'IvfCycle', 'DeliveryRecord', 'PregnancyScheduleItem', 'AntenatalVisit', 'Pregnancy', 'PrescriptionItem', 'Prescription', 'Diagnosis', 'LabResult', 'LabOrder', 'UltrasoundRecord', 'Encounter', 'MedicalHistoryVersion', 'QueueEvent', 'QueueTicket', 'QueueDay', 'WaitingListEntry', 'Appointment', 'Notification', 'Consent', 'AuditLog', 'Patient', 'ScheduleException', 'DoctorSchedule', 'DoctorService', 'Doctor', 'Service', 'TenantMembership', 'Role', 'Branch', 'FeatureFlag', 'Subscription', 'TenantSettings', 'TenantDomain']) {
+      for (const table of ['FollowUpTask', 'LeadActivity', 'Lead', 'Campaign', 'PatientFeedback', 'Refund', 'Payment', 'CashierSession', 'InvoiceItem', 'Invoice', 'InvoiceCounter', 'Expense', 'CryoRecord', 'EmbryoTransfer', 'Embryo', 'EggRetrieval', 'FollicleScan', 'IvfMedication', 'IvfCycle', 'DeliveryRecord', 'PregnancyScheduleItem', 'AntenatalVisit', 'Pregnancy', 'PrescriptionItem', 'Prescription', 'Diagnosis', 'LabResult', 'LabOrder', 'UltrasoundRecord', 'Encounter', 'MedicalHistoryVersion', 'QueueEvent', 'QueueTicket', 'QueueDay', 'WaitingListEntry', 'Appointment', 'Notification', 'Consent', 'AuditLog', 'Patient', 'ScheduleException', 'DoctorSchedule', 'DoctorService', 'Doctor', 'Service', 'TenantMembership', 'Role', 'Branch', 'FeatureFlag', 'Subscription', 'TenantSettings', 'TenantDomain']) {
         await tx.$executeRawUnsafe(`DELETE FROM "${table}" WHERE "tenantId" = $1::uuid`, t);
       }
       await tx.tenant.delete({ where: { id: t } });
@@ -147,11 +147,14 @@ async function main() {
       },
     });
   };
+  const pastDone: Awaited<ReturnType<typeof mk>>[] = [];
   for (let d = 1; d <= 6; d++) {
     const date = now.minus({ days: d }).toISODate()!;
-    await mk(date, '10:00', d, 0, 'COMPLETED');
-    await mk(date, '10:30', d + 6, 1, d % 3 === 0 ? 'NO_SHOW' : 'COMPLETED', 'PATIENT_APP');
-    await mk(date, '11:00', d + 12, 2, d % 2 === 0 ? 'CANCELLED' : 'COMPLETED', 'WEBSITE');
+    for (const a of [
+      await mk(date, '10:00', d, 0, 'COMPLETED'),
+      await mk(date, '10:30', d + 6, 1, d % 3 === 0 ? 'NO_SHOW' : 'COMPLETED', 'PATIENT_APP'),
+      await mk(date, '11:00', d + 12, 2, d % 2 === 0 ? 'CANCELLED' : 'COMPLETED', 'WEBSITE'),
+    ]) if (a.status === 'COMPLETED') pastDone.push(a);
   }
   const todaySlots = ['16:00', '16:30', '17:00', '17:30', '18:00', '18:30', '19:00', '19:30', '20:00', '20:30'];
   const todayAppts = [];
@@ -240,7 +243,49 @@ async function main() {
 
   console.log('Seeded demo tenant "demo-clinic" (clinic code DEMO26) with synthetic data.');
   console.log('Demo staff logins (password = SEED_DEMO_PASSWORD): ' + staff.map((s) => s.email).join(', ') + ', owner@platform.demo');
-  console.log('Not yet seeded: invoices/payments, CRM leads.');
+  // Finance (synthetic): an invoice per completed past visit, paid by cash or card; a few expenses.
+  const recUser = await db.user.findUniqueOrThrow({ where: { email: 'reception@clinic.demo' } });
+  const mkUser = await db.user.findUniqueOrThrow({ where: { email: 'marketing@clinic.demo' } });
+  const year = now.year;
+  let invN = 0;
+  for (const [i, a] of pastDone.entries()) {
+    const svc = services.find((x) => x.id === a.serviceId)!;
+    const price = Number(svc.priceEgp);
+    const discount = i % 5 === 0 ? 50 : 0;
+    const total = price - discount;
+    const when = DateTime.fromJSDate(a.endAt).toJSDate();
+    const inv = await db.invoice.create({
+      data: {
+        tenantId: T, number: `INV-${year}-${String(++invN).padStart(6, '0')}`, patientId: a.patientId, appointmentId: a.id, branchId: branch.id, doctorId: doctor.id,
+        status: 'PAID', subtotal: price, discount, discountReason: discount ? 'Returning patient (demo)' : null, discountApprovedBy: discount ? drUser.id : null,
+        total, paid: total, refunded: 0, issuedAt: when, createdByUserId: recUser.id,
+      },
+    });
+    await db.invoiceItem.create({ data: { tenantId: T, invoiceId: inv.id, serviceId: svc.id, description: svc.nameEn, quantity: 1, unitPrice: price, lineTotal: price } });
+    await db.payment.create({ data: { tenantId: T, invoiceId: inv.id, method: i % 3 === 0 ? 'CARD' : 'CASH', amount: total, reference: i % 3 === 0 ? `POS-DEMO-${i}` : null, idempotencyKey: `seed-${inv.id}`, receivedByUserId: recUser.id, receivedAt: when } });
+  }
+  await db.invoiceCounter.create({ data: { tenantId: T, year, last: invN } });
+  await db.expense.createMany({ data: [
+    { tenantId: T, branchId: branch.id, category: 'Medical supplies', description: 'Gloves and gel (demo)', amount: 850, method: 'CASH', paidAt: new Date(`${now.minus({ days: 3 }).toISODate()}T00:00:00Z`), recordedByUserId: recUser.id },
+    { tenantId: T, branchId: branch.id, category: 'Utilities', description: 'Electricity (demo)', amount: 1200, method: 'TRANSFER', paidAt: new Date(`${now.minus({ days: 5 }).toISODate()}T00:00:00Z`), recordedByUserId: recUser.id },
+  ] });
+
+  // CRM (synthetic): one campaign and leads at different stages. No clinical data.
+  const camp = await db.campaign.create({ data: { tenantId: T, name: 'Winter check-up (demo)', source: 'FACEBOOK', spendEgp: 3000, startDate: new Date(`${now.minus({ days: 14 }).toISODate()}T00:00:00Z`) } });
+  const leadDefs: [string, string, any, boolean][] = [
+    ['Lead Demo-01', '+201550000001', 'NEW', true], ['Lead Demo-02', '+201550000002', 'CONTACTED', true], ['Lead Demo-03', '+201550000003', 'INTERESTED', true],
+    ['Lead Demo-04', '+201550000004', 'NEW', false], ['Lead Demo-05', '+201550000005', 'CLOSED', true], ['Lead Demo-06', '+201550000006', 'CONTACTED', false],
+  ];
+  for (const [i, [fullName, phone, stage, fromCampaign]] of leadDefs.entries()) {
+    const lead = await db.lead.create({ data: { tenantId: T, fullName, phone, source: fromCampaign ? 'FACEBOOK' : i % 2 ? 'WHATSAPP' : 'WALK_IN', campaignId: fromCampaign ? camp.id : null, stage, assignedToUserId: mkUser.id, closedReason: stage === 'CLOSED' ? 'Not interested (demo)' : null } });
+    if (stage !== 'NEW') await db.leadActivity.create({ data: { tenantId: T, leadId: lead.id, type: 'CALL', note: 'Demo call', createdByUserId: mkUser.id } });
+    if (i < 3) await db.followUpTask.create({ data: { tenantId: T, leadId: lead.id, title: 'Call back (demo)', dueAt: now.plus({ days: i - 1 }).toJSDate(), assignedToUserId: mkUser.id, createdByUserId: mkUser.id } });
+  }
+  // Two leads that became patients and attended (linked to completed visits).
+  for (const a of pastDone.slice(0, 2)) {
+    const p = await db.patient.findUniqueOrThrow({ where: { id: a.patientId } });
+    await db.lead.create({ data: { tenantId: T, fullName: p.fullName, phone: p.phone, source: 'FACEBOOK', campaignId: camp.id, stage: 'ATTENDED', assignedToUserId: mkUser.id, patientId: p.id, appointmentId: a.id, createdAt: DateTime.fromJSDate(a.startAt).minus({ days: 2 }).toJSDate() } });
+  }
 }
 
 main()

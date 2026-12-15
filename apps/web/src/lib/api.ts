@@ -68,3 +68,18 @@ export async function apiFetch<T>(path: string, opts: RequestOpts = {}): Promise
   if (!res.ok) throw new ApiError(res.status, data?.error?.code ?? 'ERROR', data?.error?.message ?? res.statusText);
   return data as T;
 }
+
+/** Authenticated file download (e.g. Excel exports). The token never appears in a URL. */
+export async function downloadFile(path: string, opts: { query?: Record<string, string | undefined>; tenantId: string; filename: string }) {
+  const qs = opts.query ? '?' + new URLSearchParams(Object.entries(opts.query).filter(([, v]) => v !== undefined) as [string, string][]).toString() : '';
+  const go = (token: string | null) => fetch(`${API_URL}/v1${path}${qs}`, { headers: { ...(token ? { authorization: `Bearer ${token}` } : {}), 'x-tenant-id': opts.tenantId }, cache: 'no-store' });
+  let res = await go(tokens.staff ?? (await refreshAccess('staff')));
+  if (res.status === 401) res = await go(await refreshAccess('staff'));
+  if (!res.ok) throw new ApiError(res.status, 'DOWNLOAD_FAILED', res.statusText);
+  const url = URL.createObjectURL(await res.blob());
+  const a = Object.assign(document.createElement('a'), { href: url, download: opts.filename });
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}

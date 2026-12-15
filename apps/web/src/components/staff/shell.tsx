@@ -2,7 +2,8 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useState } from 'react';
-import { HeartPulse, Building2, CalendarDays, CalendarPlus, ClipboardList, History, LayoutGrid, ListOrdered, LogOut, Menu, Settings, ShieldCheck, Stethoscope, Tags, UserCog, Users, Wand2, X } from 'lucide-react';
+import { HeartPulse, Building2, CalendarDays, CalendarPlus, ClipboardList, History, LayoutGrid, ListOrdered, LogOut, Menu, Settings, ShieldCheck, Stethoscope, Tags, UserCog, Users, Wand2, X, Receipt, Wallet, TrendingDown, BarChart3, Megaphone, ListTodo, Target, PieChart, Star } from 'lucide-react';
+import { useFin } from '@/components/finance/i18n';
 import { PERMISSIONS as P } from '@lm/shared';
 import { useI18n } from '@/lib/i18n';
 import { useSession } from '@/lib/session';
@@ -14,6 +15,7 @@ export function StaffShell({ children }: { children: React.ReactNode }) {
   const s = useSession();
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
+  const fin = useFin();
 
   const items = [
     { href: 'reception', label: t.nav.reception, icon: LayoutGrid, perm: P.APPOINTMENT_READ },
@@ -23,6 +25,17 @@ export function StaffShell({ children }: { children: React.ReactNode }) {
     { href: 'appointments/new', label: t.nav.newAppointment, icon: CalendarPlus, perm: P.APPOINTMENT_MANAGE },
     { href: 'patients', label: t.nav.patients, icon: Users, perm: P.PATIENT_DEMOGRAPHICS_READ },
     { href: 'waiting-list', label: t.nav.waitingList, icon: ClipboardList, perm: P.APPOINTMENT_READ },
+  ].filter((i) => s.can(i.perm));
+  const finNav = [
+    { href: 'finance/invoices', label: fin.invoices, icon: Receipt, perm: P.BILLING_COLLECT },
+    { href: 'finance/cashier', label: fin.cashier, icon: Wallet, perm: P.BILLING_COLLECT },
+    { href: 'finance/expenses', label: fin.expenses, icon: TrendingDown, perm: P.FINANCE_READ },
+    { href: 'finance/reports', label: fin.reports, icon: BarChart3, perm: P.FINANCE_READ },
+    { href: 'crm', label: fin.pipeline, icon: Megaphone, perm: P.CRM_MANAGE },
+    { href: 'crm/tasks', label: fin.tasks, icon: ListTodo, perm: P.CRM_MANAGE },
+    { href: 'crm/campaigns', label: fin.campaigns, icon: Target, perm: P.CRM_MANAGE },
+    { href: 'crm/reports', label: fin.crmReports, icon: PieChart, perm: P.CRM_MANAGE },
+    { href: 'crm/feedback', label: fin.feedback, icon: Star, perm: P.CRM_MANAGE },
   ].filter((i) => s.can(i.perm));
   const adminItems = [
     ...(!s.catalog?.tenant.setupCompleted ? [{ href: 'admin/setup', label: t.admin.setup, icon: Wand2, perm: P.TENANT_SETTINGS_MANAGE }] : []),
@@ -37,7 +50,7 @@ export function StaffShell({ children }: { children: React.ReactNode }) {
 
   const isActive = (href: string) => {
     const full = `/${locale}/${href}`;
-    return href === 'appointments' || href === 'admin' ? pathname === full : pathname === full || pathname.startsWith(full + '/');
+    return href === 'appointments' || href === 'admin' || href === 'crm' ? pathname === full : pathname === full || pathname.startsWith(full + '/');
   };
 
   const link = (i: { href: string; label: string; icon: React.ComponentType<{ className?: string }> }) => (
@@ -58,6 +71,10 @@ export function StaffShell({ children }: { children: React.ReactNode }) {
   const nav = (
     <nav aria-label="Main" className="flex flex-col gap-0.5 p-3">
       {items.map(link)}
+      {finNav.filter((i) => i.href.startsWith('finance')).length > 0 && <p className="mt-4 px-2.5 pb-1 text-2xs font-medium uppercase tracking-wide text-subtle">{fin.finance}</p>}
+      {finNav.filter((i) => i.href.startsWith('finance')).map(link)}
+      {finNav.filter((i) => i.href.startsWith('crm')).length > 0 && <p className="mt-4 px-2.5 pb-1 text-2xs font-medium uppercase tracking-wide text-subtle">{fin.crm}</p>}
+      {finNav.filter((i) => i.href.startsWith('crm')).map(link)}
       {adminItems.length > 0 && <p className="mt-4 px-2.5 pb-1 text-2xs font-medium uppercase tracking-wide text-subtle">{t.admin.settings}</p>}
       {adminItems.map(link)}
     </nav>

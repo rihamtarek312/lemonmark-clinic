@@ -19,6 +19,7 @@ export const PERMISSIONS = {
   CLINICAL_READ: 'clinical.read',
   CLINICAL_WRITE: 'clinical.write',
   IVF_LAB_WRITE: 'ivf.lab.write',
+  BILLING_COLLECT: 'billing.collect',
   FINANCE_READ: 'finance.read',
   FINANCE_MANAGE: 'finance.manage',
   CRM_MANAGE: 'crm.manage',
@@ -60,18 +61,18 @@ export const DEFAULT_ROLES: Record<string, { nameEn: string; nameAr: string; per
     nameAr: 'موظف استقبال',
     permissions: [
       P.PATIENT_REGISTER, P.PATIENT_DEMOGRAPHICS_READ, P.APPOINTMENT_READ, P.APPOINTMENT_MANAGE,
-      P.QUEUE_READ, P.QUEUE_OPERATE, P.QUEUE_CONTROL,
+      P.QUEUE_READ, P.QUEUE_OPERATE, P.QUEUE_CONTROL, P.BILLING_COLLECT,
     ],
   },
   ACCOUNTANT: {
     nameEn: 'Accountant',
     nameAr: 'محاسب',
-    permissions: [P.APPOINTMENT_READ, P.FINANCE_READ, P.FINANCE_MANAGE],
+    permissions: [P.APPOINTMENT_READ, P.PATIENT_DEMOGRAPHICS_READ, P.BILLING_COLLECT, P.FINANCE_READ, P.FINANCE_MANAGE],
   },
   CALL_CENTER_AGENT: {
     nameEn: 'Call Center Agent',
     nameAr: 'موظف كول سنتر',
-    permissions: [P.PATIENT_REGISTER, P.PATIENT_DEMOGRAPHICS_READ, P.APPOINTMENT_READ, P.APPOINTMENT_MANAGE],
+    permissions: [P.PATIENT_REGISTER, P.PATIENT_DEMOGRAPHICS_READ, P.APPOINTMENT_READ, P.APPOINTMENT_MANAGE, P.CRM_MANAGE],
   },
   MARKETING_MANAGER: {
     nameEn: 'Marketing Manager',

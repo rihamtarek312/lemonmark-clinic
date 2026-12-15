@@ -1,7 +1,8 @@
 'use client';
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { CalendarPlus, LogIn } from 'lucide-react';
+import { CalendarPlus, LogIn, Receipt } from 'lucide-react';
+import { useRouter } from 'next/navigation';
 import { PERMISSIONS as P, type AppointmentView, type StaffQueueView } from '@lm/shared';
 import { PageHeader } from '@/components/staff/shell';
 import { DoctorSelect, useDoctorChoice } from '@/components/staff/doctor';
@@ -20,6 +21,7 @@ type Filter = 'all' | 'expected' | 'arrived';
 export default function ReceptionPage() {
   const { t, locale } = useI18n();
   const { api, can, catalog } = useSession();
+  const router = useRouter();
   const { doctorId, setDoctorId } = useDoctorChoice();
   const date = todayIn();
   const [filter, setFilter] = useState<Filter>('all');
@@ -66,6 +68,18 @@ export default function ReceptionPage() {
     } catch (e) {
       setActionError(e instanceof ApiError ? errorMessage(e.code, t) : t.common.error);
     } finally {
+      setBusy(null);
+    }
+  }
+
+  async function invoice(a: AppointmentView) {
+    setBusy(a.id);
+    setActionError(null);
+    try {
+      const inv = await api<{ id: string }>(`/finance/invoices/from-appointment/${a.id}`, { method: 'POST' });
+      router.push(`/${locale}/finance/invoices/${inv.id}`);
+    } catch (e) {
+      setActionError(e instanceof ApiError ? errorMessage(e.code, t) : t.common.error);
       setBusy(null);
     }
   }
@@ -156,6 +170,11 @@ export default function ReceptionPage() {
                       {['BOOKED', 'CONFIRMED'].includes(a.status) && can(P.QUEUE_OPERATE) && (
                         <Button size="sm" variant="secondary" onClick={() => checkIn(a)} loading={busy === a.id}>
                           <LogIn className="rtl:rotate-180" aria-hidden />{t.queue.checkIn}
+                        </Button>
+                      )}
+                      {['CHECKED_IN', 'COMPLETED'].includes(a.status) && can(P.BILLING_COLLECT) && (
+                        <Button size="sm" variant="ghost" onClick={() => invoice(a)} loading={busy === a.id}>
+                          <Receipt aria-hidden />{locale === 'ar' ? 'فاتورة' : 'Invoice'}
                         </Button>
                       )}
                     </Td>

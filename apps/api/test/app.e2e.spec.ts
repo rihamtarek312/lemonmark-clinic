@@ -545,3 +545,108 @@ describe('Pregnancy and IVF modules', () => {
     expect(JSON.stringify(journey.body)).not.toMatch(/4AA|oocytes|grade/);
   });
 });
+
+describe('Finance', () => {
+  it('invoices, idempotent cash payments, refunds, void rules and daily cash closing', async () => {
+    const rec = auth(A.receptionToken, A.tenantId);
+    const own = auth(A.ownerToken, A.tenantId);
+    const pid = await registerPatient(A, 500);
+    const s = (await slots(A, tomorrow()))[40];
+    const appt = await api(app).post('/v1/appointments').set(rec).send({ branchId: A.branchId, doctorId: A.doctorId, serviceId: A.serviceId, patientId: pid, startAt: s.startAt });
+    const inv = await api(app).post(`/v1/finance/invoices/from-appointment/${appt.body.id}`).set(rec);
+    expect(inv.status).toBe(201);
+    expect(inv.body.number).toMatch(/^INV-\d{4}-\d{6}$/);
+    expect(inv.body.total).toBe('500');
+    expect((await api(app).post(`/v1/finance/invoices/from-appointment/${appt.body.id}`).set(rec)).body.id).toBe(inv.body.id);
+
+    // Discounts need finance permission and a reason.
+    expect((await api(app).post('/v1/finance/invoices').set(rec).send({ patientId: pid, items: [{ serviceId: A.serviceId }], discount: 50, discountReason: 'x' })).status).toBe(403);
+    expect((await api(app).post('/v1/finance/invoices').set(own).send({ patientId: pid, items: [{ serviceId: A.serviceId }], discount: 50 })).body.error.code).toBe('DISCOUNT_REASON_REQUIRED');
+
+    const pay = (body: object) => api(app).post(`/v1/finance/invoices/${inv.body.id}/payments`).set(rec).send(body);
+    expect((await pay({ method: 'CASH', amount: 200, idempotencyKey: 'k-0000001' })).body.error.code).toBe('CASHIER_CLOSED');
+    const session = await api(app).post('/v1/finance/cashier/open').set(rec).send({ branchId: A.branchId, openingFloat: 100 });
+    expect(session.status).toBe(201);
+    expect((await pay({ method: 'CASH', amount: 200, idempotencyKey: 'k-0000001' })).body.status).toBe('PARTIALLY_PAID');
+    const retry = await pay({ method: 'CASH', amount: 200, idempotencyKey: 'k-0000001' });
+    expect(retry.body.paid).toBe('200');
+    expect((await pay({ method: 'CARD', amount: 400, idempotencyKey: 'k-0000002' })).body.error.code).toBe('OVERPAYMENT');
+    // Two simultaneous payments for the full remaining balance: only one can succeed.
+    const both = await Promise.all([pay({ method: 'CARD', amount: 300, idempotencyKey: 'k-0000003', reference: 'POS-1' }), pay({ method: 'CASH', amount: 300, idempotencyKey: 'k-0000004' })]);
+    expect(both.filter((r) => r.status === 201)).toHaveLength(1);
+    const full = await api(app).get(`/v1/finance/invoices/${inv.body.id}`).set(rec);
+    expect(full.body.status).toBe('PAID');
+    expect(full.body.paid).toBe('500');
+
+    const firstPayment = full.body.payments[0];
+    expect((await api(app).post(`/v1/finance/payments/${firstPayment.id}/refunds`).set(rec).send({ amount: 50, reason: 'overcharged', method: 'CASH' })).status).toBe(403);
+    expect((await api(app).post(`/v1/finance/payments/${firstPayment.id}/refunds`).set(own).send({ amount: 500, reason: 'overcharged', method: 'CASH' })).body.error.code).toBe('REFUND_TOO_LARGE');
+    const ref = await api(app).post(`/v1/finance/payments/${firstPayment.id}/refunds`).set(own).send({ amount: 50, reason: 'overcharged', method: 'CASH' });
+    expect(ref.body.status).toBe('PARTIALLY_PAID');
+    expect((await api(app).post(`/v1/finance/invoices/${inv.body.id}/void`).set(own).send({ reason: 'mistake' })).body.error.code).toBe('HAS_PAYMENTS');
+
+    const cur = await api(app).get('/v1/finance/cashier/current').set(rec);
+    const cashPaid = full.body.payments.filter((p: any) => p.method === 'CASH').reduce((s: number, p: any) => s + Number(p.amount), 0);
+    expect(Number(cur.body.session.totals.expectedCash)).toBe(100 + cashPaid - 50);
+    const closed = await api(app).post(`/v1/finance/cashier/${session.body.id}/close`).set(rec).send({ countedCash: 100 + cashPaid - 60 });
+    expect(Number(closed.body.difference)).toBe(-10);
+
+    // Reports and Excel export (finance.read only).
+    const today = DateTime.now().setZone('Africa/Cairo').toISODate();
+    expect((await api(app).get('/v1/finance/reports/summary').set(rec).query({ from: today, to: today })).status).toBe(403);
+    const rep = await api(app).get('/v1/finance/reports/summary').set(own).query({ from: today, to: today });
+    expect(Number(rep.body.totals.netCollected)).toBe(450);
+    const xlsx = await api(app).get('/v1/finance/reports/export.xlsx').set(own).query({ from: today, to: today }).buffer(true).parse((res, cb) => { const chunks: Buffer[] = []; res.on('data', (c: Buffer) => chunks.push(c)); res.on('end', () => cb(null, Buffer.concat(chunks))); });
+    expect(xlsx.status).toBe(200);
+    expect((xlsx.body as Buffer).subarray(0, 2).toString()).toBe('PK');
+    // Marketing has no access to finance.
+    expect((await api(app).get('/v1/finance/invoices').set(auth(A.marketingToken, A.tenantId))).status).toBe(403);
+  });
+});
+
+describe('CRM', () => {
+  it('tracks leads to attendance without exposing clinical data, and anonymises feedback', async () => {
+    const mk = auth(A.marketingToken, A.tenantId);
+    const rec = auth(A.receptionToken, A.tenantId);
+    const camp = await api(app).post('/v1/crm/campaigns').set(mk).send({ name: 'Winter', source: 'FACEBOOK', spendEgp: 1000 });
+    const lead = await api(app).post('/v1/crm/leads').set(mk).send({ fullName: 'Lead One', phone: '01055500011', source: 'FACEBOOK', campaignId: camp.body.id });
+    expect(lead.status).toBe(201);
+    await api(app).post(`/v1/crm/leads/${lead.body.id}/activities`).set(mk).send({ type: 'CALL', note: 'Called, interested' });
+
+    // Reception books a today slot; marketing links it by booking reference.
+    const tok = await patientLogin('+201055500011');
+    const joined = await api(app).post('/v1/me/clinics/join').set(auth(tok)).send({ clinicCode: A.clinicCode, fullName: 'Lead One' });
+    const todays = await slots(A, today());
+    if (todays.length < 1) return console.warn('Skipping CRM attendance test near midnight');
+    const appt = await api(app).post('/v1/appointments').set(rec).send({ branchId: A.branchId, doctorId: A.doctorId, serviceId: A.serviceId, patientId: joined.body.patient.id, startAt: todays[todays.length - 1].startAt });
+    const linked = await api(app).post(`/v1/crm/leads/${lead.body.id}/link`).set(mk).send({ appointmentReference: appt.body.reference });
+    expect(['APPOINTMENT_BOOKED', 'CONFIRMED']).toContain(linked.body.stage);
+
+    // Visit happens.
+    const t1 = await api(app).post(`/v1/queue/check-in/${appt.body.id}`).set(rec);
+    await api(app).post(`/v1/queue/tickets/${t1.body.id}/action`).set(rec).send({ action: 'CALL' }).catch(() => undefined);
+    const view = await api(app).get(`/v1/queue/doctors/${A.doctorId}`).set(rec);
+    const mine = view.body.tickets.find((x: any) => x.id === t1.body.id);
+    if (mine.state === 'WAITING') await api(app).post(`/v1/queue/tickets/${t1.body.id}/action`).set(rec).send({ action: 'CALL' });
+    await api(app).post(`/v1/queue/tickets/${t1.body.id}/action`).set(rec).send({ action: 'COMPLETE' });
+
+    const leads = await api(app).get('/v1/crm/leads').set(mk);
+    const l = leads.body.find((x: any) => x.id === lead.body.id);
+    expect(l.stage).toBe('ATTENDED');
+    expect(JSON.stringify(leads.body)).not.toMatch(/diagnos|prescription|Consultation/i);
+
+    const today2 = DateTime.now().setZone('Africa/Cairo').toISODate();
+    const rep = await api(app).get('/v1/crm/reports').set(mk).query({ from: today2, to: today2 });
+    const c = rep.body.byCampaign.find((x: any) => x.id === camp.body.id);
+    expect(c.attended).toBe(1);
+    expect(c.costPerAttended).toBe(1000);
+
+    // Feedback from the patient after the visit is anonymised for marketing.
+    expect((await api(app).post('/v1/me/feedback').set(auth(tok, A.tenantId)).send({ appointmentId: appt.body.id, rating: 5, comment: 'Great care' })).status).toBe(201);
+    const fb = await api(app).get('/v1/crm/feedback').set(mk);
+    expect(fb.body.items[0].rating).toBe(5);
+    expect(JSON.stringify(fb.body)).not.toMatch(/Lead One|patientId/);
+    // Marketing cannot read clinical records.
+    expect((await api(app).get(`/v1/clinical/patients/${joined.body.patient.id}/chart`).set(mk)).status).toBe(403);
+  });
+});

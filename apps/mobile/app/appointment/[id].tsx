@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import { Pressable } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import type { AppointmentView } from '@lm/shared';
-import { Badge, Button, ErrorNote, Loading, Panel, Row, Screen, T, Title } from '../../src/ui/kit';
+import { Badge, Button, ErrorNote, Input, Loading, Panel, Row, Screen, T, Title } from '../../src/ui/kit';
 import { useApp } from '../../src/lib/app-state';
 import { api, ApiError } from '../../src/lib/api';
 import { useLoad } from '../../src/lib/use-load';
@@ -57,8 +57,47 @@ export default function AppointmentDetails() {
               }}
             />
           ) : null}
+          {a.status === 'COMPLETED' ? <Feedback appointmentId={a.id} /> : null}
         </>
       )}
     </Screen>
+  );
+}
+
+/** One rating per completed visit. Ratings are shown to the clinic without the patient's name. */
+function Feedback({ appointmentId }: { appointmentId: string }) {
+  const { locale, clinic } = useApp();
+  const [rating, setRating] = useState(0);
+  const [comment, setComment] = useState('');
+  const [state, setState] = useState<'idle' | 'busy' | 'done' | 'error'>('idle');
+  const ar = locale === 'ar';
+  if (state === 'done') return <Panel><T>{ar ? 'شكراً لرأيك 🌿' : 'Thank you for your feedback 🌿'}</T></Panel>;
+  return (
+    <Panel>
+      <T weight="semibold">{ar ? 'قيّمي زيارتك' : 'Rate your visit'}</T>
+      <View style={{ flexDirection: 'row', gap: 8, marginVertical: 10 }}>
+        {[1, 2, 3, 4, 5].map((n) => (
+          <Pressable key={n} accessibilityRole="button" accessibilityLabel={`${n} / 5`} accessibilityState={{ selected: rating === n }} onPress={() => setRating(n)} hitSlop={6}>
+            <T size={28} color={n <= rating ? colors.primary : colors.line}>★</T>
+          </Pressable>
+        ))}
+      </View>
+      <Input label={ar ? 'تعليق (اختياري)' : 'Comment (optional)'} value={comment} onChangeText={setComment} multiline maxLength={1000} />
+      {state === 'error' ? <ErrorNote message={ar ? 'حدث خطأ، حاولي مرة أخرى.' : 'Something went wrong, please try again.'} /> : null}
+      <Button
+        title={ar ? 'إرسال' : 'Send'}
+        disabled={!rating}
+        loading={state === 'busy'}
+        onPress={async () => {
+          setState('busy');
+          try {
+            await api('/me/feedback', { method: 'POST', tenantId: clinic?.tenantId, body: { appointmentId, rating, comment: comment.trim() || undefined } });
+            setState('done');
+          } catch {
+            setState('error');
+          }
+        }}
+      />
+    </Panel>
   );
 }

@@ -347,6 +347,7 @@ model Patient {
   ultrasounds      UltrasoundRecord[]
   pregnancies      Pregnancy[]
   ivfCycles        IvfCycle[]
+  invoices         Invoice[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, mrn])
@@ -989,4 +990,231 @@ model CryoRecord {
   cycle             IvfCycle @relation(fields: [tenantId, cycleId], references: [tenantId, id], onDelete: Restrict)
 
   @@index([tenantId, cycleId])
+}
+
+// ───────────────────────────── Finance ─────────────────────────────
+// Money is DECIMAL(12,2) EGP. Payments are idempotent (unique idempotency key per tenant).
+// Raw card data is never stored — card/online payments keep only a provider reference.
+
+enum InvoiceStatus {
+  ISSUED
+  PARTIALLY_PAID
+  PAID
+  VOID
+}
+
+model InvoiceCounter {
+  tenantId String @db.Uuid
+  year     Int
+  last     Int    @default(0)
+
+  @@id([tenantId, year])
+}
+
+model Invoice {
+  id                 String        @id @default(uuid()) @db.Uuid
+  tenantId           String        @db.Uuid
+  number             String
+  patientId          String        @db.Uuid
+  appointmentId      String?       @db.Uuid
+  branchId           String        @db.Uuid
+  doctorId           String?       @db.Uuid
+  status             InvoiceStatus @default(ISSUED)
+  subtotal           Decimal       @db.Decimal(12, 2)
+  discount           Decimal       @default(0) @db.Decimal(12, 2)
+  discountReason     String?
+  discountApprovedBy String?       @db.Uuid
+  total              Decimal       @db.Decimal(12, 2)
+  paid               Decimal       @default(0) @db.Decimal(12, 2)
+  refunded           Decimal       @default(0) @db.Decimal(12, 2)
+  issuedAt           DateTime      @default(now()) @db.Timestamptz(3)
+  voidedAt           DateTime?     @db.Timestamptz(3)
+  voidReason         String?
+  createdByUserId    String        @db.Uuid
+  patient            Patient       @relation(fields: [tenantId, patientId], references: [tenantId, id], onDelete: Restrict)
+  items              InvoiceItem[]
+  payments           Payment[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, number])
+  @@unique([tenantId, appointmentId])
+  @@index([tenantId, issuedAt])
+  @@index([tenantId, patientId])
+}
+
+model InvoiceItem {
+  id          String   @id @default(uuid()) @db.Uuid
+  tenantId    String   @db.Uuid
+  invoiceId   String   @db.Uuid
+  serviceId   String?  @db.Uuid
+  description String
+  quantity    Int
+  unitPrice   Decimal  @db.Decimal(12, 2)
+  lineTotal   Decimal  @db.Decimal(12, 2)
+  invoice     Invoice  @relation(fields: [tenantId, invoiceId], references: [tenantId, id], onDelete: Cascade)
+
+  @@index([tenantId, invoiceId])
+}
+
+model CashierSession {
+  id             String    @id @default(uuid()) @db.Uuid
+  tenantId       String    @db.Uuid
+  branchId       String    @db.Uuid
+  status         String    @default("OPEN") // OPEN | CLOSED
+  openedByUserId String    @db.Uuid
+  openedAt       DateTime  @default(now()) @db.Timestamptz(3)
+  openingFloat   Decimal   @default(0) @db.Decimal(12, 2)
+  closedByUserId String?   @db.Uuid
+  closedAt       DateTime? @db.Timestamptz(3)
+  expectedCash   Decimal?  @db.Decimal(12, 2)
+  countedCash    Decimal?  @db.Decimal(12, 2)
+  difference     Decimal?  @db.Decimal(12, 2)
+  notes          String?
+  payments       Payment[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId, branchId, status])
+}
+
+model Payment {
+  id               String          @id @default(uuid()) @db.Uuid
+  tenantId         String          @db.Uuid
+  invoiceId        String          @db.Uuid
+  method           String // CASH | CARD | ONLINE | TRANSFER | WALLET
+  amount           Decimal         @db.Decimal(12, 2)
+  reference        String? // terminal slip / provider transaction id — never card numbers
+  idempotencyKey   String
+  cashierSessionId String?         @db.Uuid
+  receivedByUserId String?         @db.Uuid
+  receivedAt       DateTime        @default(now()) @db.Timestamptz(3)
+  invoice          Invoice         @relation(fields: [tenantId, invoiceId], references: [tenantId, id], onDelete: Restrict)
+  cashierSession   CashierSession? @relation(fields: [tenantId, cashierSessionId], references: [tenantId, id], onDelete: Restrict)
+  refunds          Refund[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, idempotencyKey])
+  @@index([tenantId, receivedAt])
+}
+
+model Refund {
+  id               String   @id @default(uuid()) @db.Uuid
+  tenantId         String   @db.Uuid
+  paymentId        String   @db.Uuid
+  amount           Decimal  @db.Decimal(12, 2)
+  reason           String
+  method           String // CASH | CARD | ONLINE | TRANSFER
+  approvedByUserId String   @db.Uuid
+  cashierSessionId String?  @db.Uuid
+  createdAt        DateTime @default(now()) @db.Timestamptz(3)
+  payment          Payment  @relation(fields: [tenantId, paymentId], references: [tenantId, id], onDelete: Restrict)
+
+  @@index([tenantId, createdAt])
+}
+
+model Expense {
+  id               String   @id @default(uuid()) @db.Uuid
+  tenantId         String   @db.Uuid
+  branchId         String?  @db.Uuid
+  category         String
+  description      String
+  amount           Decimal  @db.Decimal(12, 2)
+  method           String
+  paidAt           DateTime @db.Date
+  recordedByUserId String   @db.Uuid
+  createdAt        DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([tenantId, paidAt])
+}
+
+// ───────────────────────────── CRM (separate from clinical data) ─────────────────────────────
+// Leads hold contact and marketing fields only. Never store diagnoses, pregnancy/fertility status
+// or other health information here, and never send CRM data to advertising platforms.
+
+enum LeadStage {
+  NEW
+  CONTACTED
+  INTERESTED
+  APPOINTMENT_BOOKED
+  CONFIRMED
+  ATTENDED
+  NO_SHOW
+  CLOSED
+}
+
+model Campaign {
+  id        String    @id @default(uuid()) @db.Uuid
+  tenantId  String    @db.Uuid
+  name      String
+  source    String
+  startDate DateTime? @db.Date
+  endDate   DateTime? @db.Date
+  spendEgp  Decimal   @default(0) @db.Decimal(12, 2)
+  createdAt DateTime  @default(now()) @db.Timestamptz(3)
+  leads     Lead[]
+
+  @@unique([tenantId, id])
+}
+
+model Lead {
+  id               String         @id @default(uuid()) @db.Uuid
+  tenantId         String         @db.Uuid
+  fullName         String
+  phone            String
+  source           String // FACEBOOK | INSTAGRAM | GOOGLE | TIKTOK | WHATSAPP | WEBSITE | REFERRAL | WALK_IN | OTHER
+  campaignId       String?        @db.Uuid
+  stage            LeadStage      @default(NEW)
+  assignedToUserId String?        @db.Uuid
+  patientId        String?        @db.Uuid
+  appointmentId    String?        @db.Uuid
+  closedReason     String?
+  createdAt        DateTime       @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime       @updatedAt @db.Timestamptz(3)
+  campaign         Campaign?      @relation(fields: [tenantId, campaignId], references: [tenantId, id], onDelete: Restrict)
+  activities       LeadActivity[]
+  tasks            FollowUpTask[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId, stage])
+  @@index([tenantId, phone])
+}
+
+model LeadActivity {
+  id              String   @id @default(uuid()) @db.Uuid
+  tenantId        String   @db.Uuid
+  leadId          String   @db.Uuid
+  type            String // CALL | WHATSAPP | NOTE | STAGE
+  note            String?
+  createdByUserId String   @db.Uuid
+  createdAt       DateTime @default(now()) @db.Timestamptz(3)
+  lead            Lead     @relation(fields: [tenantId, leadId], references: [tenantId, id], onDelete: Cascade)
+
+  @@index([tenantId, leadId])
+}
+
+model FollowUpTask {
+  id               String    @id @default(uuid()) @db.Uuid
+  tenantId         String    @db.Uuid
+  leadId           String?   @db.Uuid
+  title            String
+  dueAt            DateTime  @db.Timestamptz(3)
+  assignedToUserId String?   @db.Uuid
+  doneAt           DateTime? @db.Timestamptz(3)
+  createdByUserId  String    @db.Uuid
+  createdAt        DateTime  @default(now()) @db.Timestamptz(3)
+  lead             Lead?     @relation(fields: [tenantId, leadId], references: [tenantId, id], onDelete: Cascade)
+
+  @@index([tenantId, dueAt])
+}
+
+model PatientFeedback {
+  id            String   @id @default(uuid()) @db.Uuid
+  tenantId      String   @db.Uuid
+  patientId     String   @db.Uuid
+  appointmentId String?  @db.Uuid
+  rating        Int
+  comment       String?
+  createdAt     DateTime @default(now()) @db.Timestamptz(3)
+
+  @@unique([tenantId, appointmentId])
+  @@index([tenantId, createdAt])
 }

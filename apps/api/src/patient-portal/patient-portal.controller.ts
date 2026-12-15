@@ -24,6 +24,7 @@ const Book = z.object({
 const Cancel = z.object({ reason: z.string().max(300).optional() });
 const Prefs = z.object({ preferredLocale: z.enum(['ar', 'en']) });
 const WaitingAdd = z.object({ doctorId: zUuid, serviceId: zUuid, desiredDate: zDate });
+const FeedbackIn = z.object({ appointmentId: zUuid, rating: z.number().int().min(1).max(5), comment: z.string().trim().max(1000).optional() });
 
 /** Patient-facing API. A patient only ever sees her own records, in clinics she has joined. */
 @ApiTags('patient portal')
@@ -161,6 +162,22 @@ export class PatientPortalController {
         prescriptions: prescriptions.map((r) => ({ id: r.id, issuedAt: r.issuedAt, notes: r.notes, items: r.items, doctor: { ar: r.encounter.doctor.nameAr, en: r.encounter.doctor.nameEn } })),
         labs, ultrasounds,
       };
+    });
+  }
+
+  /** Rate a completed visit (one rating per visit). */
+  @PatientAuth()
+  @ApiHeader({ name: 'X-Tenant-Id', required: true })
+  @Post('feedback')
+  @ApiZodBody(FeedbackIn)
+  feedback(@CurrentTenant() t: TenantContext, @ZBody(FeedbackIn) b: z.infer<typeof FeedbackIn>) {
+    return this.db.withTenant(t.tenantId, async (tx) => {
+      const a = await tx.appointment.findFirst({ where: { tenantId: t.tenantId, id: b.appointmentId, patientId: t.patientId!, status: 'COMPLETED' } });
+      if (!a) throw NotFound('Completed visit');
+      const existing = await tx.patientFeedback.findFirst({ where: { tenantId: t.tenantId, appointmentId: a.id } });
+      if (existing) return { ok: true };
+      await tx.patientFeedback.create({ data: { tenantId: t.tenantId, patientId: t.patientId!, appointmentId: a.id, rating: b.rating, comment: b.comment } });
+      return { ok: true };
     });
   }
 
