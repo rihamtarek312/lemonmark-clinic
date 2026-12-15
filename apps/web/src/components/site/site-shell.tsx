@@ -1,6 +1,6 @@
 'use client';
 import Link from 'next/link';
-import { MessageCircle, Phone, Radio } from 'lucide-react';
+import { CalendarPlus, MessageCircle, Phone, Radio, UserRound } from 'lucide-react';
 import type { PublicClinic } from '@lm/shared';
 import { OmarMark } from '@/content/sites/dromaraboali-mark';
 import { SITES, type SiteContent } from '@/content/sites/dromaraboali';
@@ -25,37 +25,50 @@ export function siteStyle(slug: string, clinic?: Pick<PublicClinic, 'brandPrimar
   };
 }
 
-export function SiteHeader({ slug, clinicName, nav = true }: { slug: string; clinicName?: string; nav?: boolean }) {
+/** Booking is the home page; the header carries Book · Your queue · About the doctor, like the patient app's tabs. */
+export function SiteHeader({ slug, clinicName, current }: { slug: string; clinicName?: string; current?: 'book' | 'track' | 'about' }) {
   const { locale } = useI18n();
   const s = siteFor(slug);
   const ar = locale === 'ar';
+  const tabs = [
+    { key: 'book', href: `/${locale}/book/${slug}`, label: ar ? 'احجزي' : 'Book', Icon: CalendarPlus },
+    { key: 'track', href: `/${locale}/track/${slug}`, label: ar ? 'تابعي دورك' : 'Your queue', Icon: Radio },
+    ...(s ? [{ key: 'about', href: `/${locale}/clinic/${slug}`, label: ar ? 'عن الدكتور' : 'About', Icon: UserRound }] : []),
+  ] as const;
   return (
-    <header className="sticky top-0 z-20 border-b border-[color-mix(in_srgb,var(--site-ink)_10%,transparent)] bg-[var(--site-bg)]/90 backdrop-blur">
-      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-2 px-4 sm:gap-4 sm:px-5">
-        <Link href={`/${locale}/clinic/${slug}`} className="flex items-center gap-2.5">
-          {s && <OmarMark className="h-9 w-auto text-[var(--site-ink)]" />}
-          <span className="leading-tight">
-            <span className="block whitespace-nowrap text-[15px] font-semibold">{s ? pick(s.name, locale) : clinicName}</span>
-            {s && <span className="hidden text-[11px] tracking-wide text-[var(--site-gold)] sm:block">{pick(s.tagline, locale)}</span>}
-          </span>
-        </Link>
-        {nav && s && (
-          <nav className="hidden items-center gap-6 text-sm md:flex" aria-label={ar ? 'أقسام الموقع' : 'Site sections'}>
-            <a href={`/${locale}/clinic/${slug}#care`} className="opacity-80 hover:opacity-100">{ar ? 'الخدمات' : 'Care'}</a>
-            <a href={`/${locale}/clinic/${slug}#about`} className="opacity-80 hover:opacity-100">{ar ? 'عن الدكتور' : 'About'}</a>
-            <a href={`/${locale}/clinic/${slug}#clinics`} className="opacity-80 hover:opacity-100">{ar ? 'العيادات' : 'Clinics'}</a>
-            <a href={`/${locale}/clinic/${slug}#faq`} className="opacity-80 hover:opacity-100">{ar ? 'أسئلة شائعة' : 'FAQ'}</a>
-          </nav>
-        )}
-        <div className="flex items-center gap-1.5">
-          <LocaleSwitch className="hidden text-[var(--site-ink)] hover:bg-[var(--site-soft)] sm:inline-flex" />
-          <Link href={`/${locale}/track/${slug}`} className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-full border border-[var(--site-ink)]/25 px-3 text-[13px] hover:bg-[var(--site-soft)] sm:px-3.5 sm:text-sm">
-            <Radio className="size-3.5 text-[var(--site-gold)]" aria-hidden />{ar ? 'تابعي دورك' : 'Your queue'}
+    <>
+      <header className="sticky top-0 z-20 border-b border-[color-mix(in_srgb,var(--site-ink)_10%,transparent)] bg-[var(--site-bg)]/90 backdrop-blur">
+        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-2 px-4 sm:gap-4 sm:px-5">
+          <Link href={`/${locale}/book/${slug}`} className="flex items-center gap-2.5">
+            {s && <OmarMark className="h-9 w-auto text-[var(--site-ink)]" />}
+            <span className="leading-tight">
+              <span className="block whitespace-nowrap text-[15px] font-semibold">{s ? pick(s.name, locale) : clinicName}</span>
+              {s && <span className="hidden text-[11px] tracking-wide text-[var(--site-gold)] sm:block">{pick(s.tagline, locale)}</span>}
+            </span>
           </Link>
-          <BookButton slug={slug} small />
+          <nav className="hidden items-center gap-1 md:flex" aria-label={ar ? 'القائمة' : 'Menu'}>
+            {tabs.map((t) => (
+              <Link key={t.key} href={t.href} aria-current={current === t.key ? 'page' : undefined}
+                className={cn('inline-flex h-9 items-center gap-1.5 rounded-full px-4 text-sm', current === t.key ? 'bg-[var(--site-ink)] text-white' : 'hover:bg-[var(--site-soft)]')}>
+                <t.Icon className="size-4" aria-hidden />{t.label}
+              </Link>
+            ))}
+          </nav>
+          <LocaleSwitch className="text-[var(--site-ink)] hover:bg-[var(--site-soft)]" />
         </div>
-      </div>
-    </header>
+      </header>
+      {/* Phone: bottom tab bar, like the app */}
+      <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-[var(--site-ink)]/10 bg-[var(--site-bg)]/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden" aria-label={ar ? 'القائمة' : 'Menu'}>
+        <div className="mx-auto grid max-w-md" style={{ gridTemplateColumns: `repeat(${tabs.length}, 1fr)` }}>
+          {tabs.map((t) => (
+            <Link key={t.key} href={t.href} aria-current={current === t.key ? 'page' : undefined}
+              className={cn('flex flex-col items-center gap-1 py-2.5 text-[11px]', current === t.key ? 'font-semibold text-[var(--site-ink)]' : 'opacity-60')}>
+              <t.Icon className="size-5" aria-hidden />{t.label}
+            </Link>
+          ))}
+        </div>
+      </nav>
+    </>
   );
 }
 

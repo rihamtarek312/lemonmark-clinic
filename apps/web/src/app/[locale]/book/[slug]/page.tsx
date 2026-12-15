@@ -127,11 +127,11 @@ export default function BookingPage({ params }: { params: Promise<{ slug: string
   const back: Partial<Record<Step, Step>> = { time: 'choose', phone: 'time', code: 'phone', details: 'phone', review: 'time', request: 'time' };
 
   return (
-    <main className="min-h-dvh" style={siteStyle(slug, clinic.data)}>
-      <SiteHeader slug={slug} clinicName={clinic.data ? pick(clinic.data.name, locale) : ''} nav={false} />
+    <main className="min-h-dvh pb-20 md:pb-0" style={siteStyle(slug, clinic.data)}>
+      <SiteHeader slug={slug} clinicName={clinic.data ? pick(clinic.data.name, locale) : ''} current="book" />
       <div className="mx-auto max-w-2xl px-4 py-8">
         {step === 'choose' && doctor && (siteFor(slug) || doctor.photoUrl) && (
-          <div className="mb-8 flex items-center gap-4 rounded-2xl bg-white/60 p-4 ring-1 ring-[var(--site-ink)]/10">
+          <Link href={siteFor(slug) ? `/${locale}/clinic/${slug}` : '#'} className="mb-8 flex items-center gap-4 rounded-2xl bg-white/60 p-4 ring-1 ring-[var(--site-ink)]/10 transition hover:bg-white">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             {doctor.photoUrl && <img src={doctor.photoUrl} alt="" width={64} height={64} className="size-16 rounded-full object-cover" />}
             <div>
@@ -139,7 +139,8 @@ export default function BookingPage({ params }: { params: Promise<{ slug: string
               <p className="text-sm opacity-70">{pick(doctor.title, locale)}</p>
               {doctor.credentials.length > 0 && <p className="mt-1 text-xs text-[var(--site-gold)]">{doctor.credentials.map((c) => pick(c, locale).split(' — ')[0]).join(' · ')}</p>}
             </div>
-          </div>
+            {siteFor(slug) && <ChevronLeft className="ms-auto size-5 opacity-40 ltr:rotate-180" aria-hidden />}
+          </Link>
         )}
         {step !== 'done' && step !== 'requested' && (
           <>

@@ -36,8 +36,8 @@ export function TrackingPage({ token }: { token: string }) {
   const myTurn = q && (q.myState === 'CALLED' || q.myState === 'IN_CONSULTATION');
 
   return (
-    <div className="min-h-dvh" style={siteStyle(slug, t?.clinic)}>
-      {slug && <SiteHeader slug={slug} clinicName={t ? pick(t.clinic.name, locale) : ''} />}
+    <div className="min-h-dvh pb-16 md:pb-0" style={siteStyle(slug, t?.clinic)}>
+      {slug && <SiteHeader slug={slug} clinicName={t ? pick(t.clinic.name, locale) : ''} current="track" />}
       <main className="mx-auto max-w-md px-5 py-10">
         {data.error && (
           <p className="rounded-2xl bg-white/70 p-6 text-center">{ar ? 'اللينك ده مش شغال. ممكن تدوري على حجزك برقم الحجز والتليفون.' : 'This link does not work. You can find your booking by number and phone.'}</p>
@@ -130,8 +130,8 @@ export function TrackLookup({ slug }: { slug: string }) {
 
   const input = 'h-12 w-full rounded-xl border border-[var(--site-ink)]/20 bg-white px-4 text-[15px] outline-none focus:border-[var(--site-ink)]';
   return (
-    <div className="min-h-dvh" style={siteStyle(slug)}>
-      <SiteHeader slug={slug} />
+    <div className="min-h-dvh pb-16 md:pb-0" style={siteStyle(slug)}>
+      <SiteHeader slug={slug} current="track" />
       <main className="mx-auto max-w-md px-5 py-12">
         <h1 className="text-3xl font-semibold">{ar ? 'تابعي دورك' : 'Follow your queue'}</h1>
         <p className="mt-2 opacity-75">{ar ? 'اكتبي رقم الحجز والتليفون اللي حجزتي بيه.' : 'Enter your booking number and the phone you booked with.'}</p>

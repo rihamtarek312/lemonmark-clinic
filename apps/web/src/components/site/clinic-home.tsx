@@ -27,8 +27,8 @@ export function ClinicHome({ slug }: { slug: string }) {
   const L = (t: { ar: string; en: string }) => pick(t, locale);
 
   return (
-    <div style={siteStyle(slug)} className="min-h-dvh">
-      <SiteHeader slug={slug} />
+    <div style={siteStyle(slug)} className="min-h-dvh pb-16 md:pb-0">
+      <SiteHeader slug={slug} current="about" />
 
       {/* Hero */}
       <section className="mx-auto grid max-w-6xl items-center gap-10 px-5 pb-16 pt-12 md:grid-cols-[1.1fr_0.9fr] md:pt-20">
@@ -50,18 +50,6 @@ export function ClinicHome({ slug }: { slug: string }) {
         </div>
       </section>
 
-      {/* Credentials */}
-      <section id="about" className="border-y border-[var(--site-ink)]/10 bg-white/50">
-        <dl className="mx-auto grid max-w-6xl grid-cols-2 gap-6 px-5 py-10 md:grid-cols-4">
-          {s.credentials.map((c) => (
-            <div key={c.title.en}>
-              <dt className="text-xl font-semibold">{L(c.title)}</dt>
-              <dd className="mt-1 text-sm opacity-70">{L(c.sub)}</dd>
-            </div>
-          ))}
-        </dl>
-      </section>
-
       {/* Areas of care */}
       <section id="care" className="mx-auto max-w-6xl scroll-mt-20 px-5 py-20">
         <h2 className="text-3xl font-semibold">{ar ? 'نقدر نساعدك في إيه؟' : 'How can we help you?'}</h2>
@@ -81,6 +69,24 @@ export function ClinicHome({ slug }: { slug: string }) {
               <p className="mt-2 text-[15px] leading-7 opacity-75">{L(s.genderSelection.text)}</p>
             </div>
           </article>
+        </div>
+      </section>
+
+      {/* Qualifications */}
+      <section id="about" className="scroll-mt-20 bg-white/50">
+        <div className="mx-auto max-w-6xl px-5 py-20">
+          <h2 className="text-3xl font-semibold">{ar ? 'المؤهلات والخبرات' : 'Qualifications and experience'}</h2>
+          <ul className="mt-10 grid gap-4 md:grid-cols-2">
+            {s.credentials.map((c) => (
+              <li key={c.title.en} className="flex gap-3 rounded-2xl border border-[var(--site-ink)]/10 bg-[var(--site-bg)] px-6 py-5">
+                <span className="mt-2 size-1.5 shrink-0 rounded-full bg-[var(--site-gold)]" aria-hidden />
+                <div>
+                  <p className="font-medium">{L(c.title)}</p>
+                  <p className="mt-1 text-sm opacity-70">{L(c.sub)}</p>
+                </div>
+              </li>
+            ))}
+          </ul>
         </div>
       </section>
 

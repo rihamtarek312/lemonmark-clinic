@@ -28,10 +28,13 @@ export const dromaraboali = {
     ),
   },
   credentials: [
-    { title: T('MRCOG', 'MRCOG'), sub: T('الكلية الملكية — لندن', 'Royal College, London') },
-    { title: T('أكسفورد', 'Oxford'), sub: T('ماجستير بطانة الرحم والخصوبة', 'MSc, Endometriosis & Fertility') },
-    { title: T('هارفارد', 'Harvard'), sub: T('دبلومة الأمراض الوراثية', 'Diploma, Genetic Diseases') },
-    { title: T('أعلى 5%', 'Top 5%'), sub: T('جامعة الإسكندرية — امتياز', 'Alexandria University, honors') },
+    { title: T('زمالة الكلية الملكية للنساء والتوليد (MRCOG)', 'Member of the Royal College of Obstetricians and Gynaecologists (MRCOG)'), sub: T('لندن، المملكة المتحدة', 'London, United Kingdom') },
+    { title: T('ماجستير بطانة الرحم المهاجرة والخصوبة', 'MSc in Endometriosis and Fertility'), sub: T('جامعة أكسفورد', 'University of Oxford') },
+    { title: T('ماجستير الغدد التناسلية والإخصاب', 'MSc in Reproductive Endocrinology and Fertility'), sub: T('جامعة الإسكندرية', 'Alexandria University') },
+    { title: T('دبلوم الأمراض الوراثية', 'Diploma in Genetic Diseases'), sub: T('جامعة هارفارد', 'Harvard University') },
+    { title: T('تخصص النساء والتوليد', 'Obstetrics and Gynaecology residency'), sub: T('مستشفى جامعة الإسكندرية — ضمن أعلى 5% من الدفعة بمرتبة الشرف', 'Alexandria University Hospital — top 5% of class, with honors') },
+    { title: T('استشاري خصوبة', 'Fertility consultant'), sub: T('مركز المدينة للخصوبة', 'Madina Fertility Centre') },
+    { title: T('تدريب متقدم في البطانة المهاجرة — بطانة الجهاز الهضمي', 'Advanced training in endometriosis — bowel endometriosis'), sub: T('أكاديمية IFEM للبطانة المهاجرة، 2026', 'IFEM Endometriosis Academy, 2026') },
   ],
   areas: [
     { quote: T('«عايزين نخلّف»', '“We’re trying to conceive”'), title: T('الخصوبة والحقن المجهري', 'Fertility & IVF'), text: T('حقن مجهري، تجميد بويضات، فحص جيني للأجنة وخطة علاج مناسبة لحالتك.', 'IVF/ICSI, egg freezing, genetic testing and a plan tailored to your case.') },
