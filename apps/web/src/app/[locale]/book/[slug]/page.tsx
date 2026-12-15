@@ -1,9 +1,10 @@
 'use client';
 import { use, useEffect, useMemo, useState } from 'react';
-import { CheckCircle2, ChevronLeft } from 'lucide-react';
+import Link from 'next/link';
+import { CheckCircle2, ChevronLeft, Radio } from 'lucide-react';
 import type { AppointmentView, PublicClinic, PublicDoctor, PublicService, Slot } from '@lm/shared';
 import { DateStrip, SlotGrid } from '@/components/booking/slot-grid';
-import { LocaleSwitch } from '@/components/locale-switch';
+import { SiteHeader, siteFor, siteStyle } from '@/components/site/site-shell';
 import { Button, EmptyState, ErrorNote, Field, Input, Skeleton } from '@/components/ui/primitives';
 import { apiFetch, ApiError, setAccessToken } from '@/lib/api';
 import { errorMessage, useI18n } from '@/lib/i18n';
@@ -32,7 +33,7 @@ export default function BookingPage({ params }: { params: Promise<{ slug: string
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [result, setResult] = useState<AppointmentView | null>(null);
-  const [requested, setRequested] = useState<{ reference: string; startAt: string } | null>(null);
+  const [requested, setRequested] = useState<{ reference: string; startAt: string; trackToken: string | null } | null>(null);
   const [hp, setHp] = useState('');
 
   const b = branchId || clinic.data?.branches[0]?.id || '';
@@ -104,7 +105,7 @@ export default function BookingPage({ params }: { params: Promise<{ slug: string
 
   const sendRequest = () => run(async () => {
     try {
-      const r = await apiFetch<{ reference: string; startAt: string }>(`/public/clinics/${slug}/booking-requests`, {
+      const r = await apiFetch<{ reference: string; startAt: string; trackToken: string | null }>(`/public/clinics/${slug}/booking-requests`, {
         method: 'POST', kind: null,
         body: { branchId: b, doctorId: d, serviceId: service!.id, startAt: slot!.startAt, fullName, phone, website: hp || undefined },
       });
@@ -126,14 +127,20 @@ export default function BookingPage({ params }: { params: Promise<{ slug: string
   const back: Partial<Record<Step, Step>> = { time: 'choose', phone: 'time', code: 'phone', details: 'phone', review: 'time', request: 'time' };
 
   return (
-    <main className="min-h-dvh">
-      <header className="border-b border-line bg-surface">
-        <div className="mx-auto flex h-14 max-w-2xl items-center justify-between px-4">
-          {clinic.data ? <p className="text-sm font-semibold">{pick(clinic.data.name, locale)}</p> : <Skeleton className="h-4 w-40" />}
-          <LocaleSwitch />
-        </div>
-      </header>
+    <main className="min-h-dvh" style={siteStyle(slug, clinic.data)}>
+      <SiteHeader slug={slug} clinicName={clinic.data ? pick(clinic.data.name, locale) : ''} nav={false} />
       <div className="mx-auto max-w-2xl px-4 py-8">
+        {step === 'choose' && doctor && (siteFor(slug) || doctor.photoUrl) && (
+          <div className="mb-8 flex items-center gap-4 rounded-2xl bg-white/60 p-4 ring-1 ring-[var(--site-ink)]/10">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            {doctor.photoUrl && <img src={doctor.photoUrl} alt="" width={64} height={64} className="size-16 rounded-full object-cover" />}
+            <div>
+              <p className="font-semibold">{pick(doctor.name, locale)}</p>
+              <p className="text-sm opacity-70">{pick(doctor.title, locale)}</p>
+              {doctor.credentials.length > 0 && <p className="mt-1 text-xs text-[var(--site-gold)]">{doctor.credentials.map((c) => pick(c, locale).split(' — ')[0]).join(' · ')}</p>}
+            </div>
+          </div>
+        )}
         {step !== 'done' && step !== 'requested' && (
           <>
             <h1 className="text-xl font-semibold">{t.booking.title}</h1>
@@ -157,7 +164,7 @@ export default function BookingPage({ params }: { params: Promise<{ slug: string
                     <legend className="mb-2 text-[13px] font-medium">{t.booking.branch}</legend>
                     <div className="grid gap-2 sm:grid-cols-2">
                       {clinic.data.branches.map((x) => (
-                        <button key={x.id} onClick={() => { setBranchId(x.id); setDoctorId(''); setServiceId(''); }} className={cn('rounded-md border border-line bg-surface p-3 text-start', b === x.id && 'border-primary bg-soft')} aria-pressed={b === x.id}>
+                        <button key={x.id} onClick={() => { setBranchId(x.id); setDoctorId(''); setServiceId(''); }} className={cn('rounded-md border border-line bg-surface p-3 text-start', b === x.id && 'border-primary bg-[var(--site-soft)]')} aria-pressed={b === x.id}>
                           <p className="text-sm font-medium">{pick(x.name, locale)}</p>
                           {x.address && <p className="text-xs text-muted">{x.address}</p>}
                         </button>
@@ -165,17 +172,17 @@ export default function BookingPage({ params }: { params: Promise<{ slug: string
                     </div>
                   </fieldset>
                 )}
-                <fieldset>
+                {doctorList.length > 1 && <fieldset>
                   <legend className="mb-2 text-[13px] font-medium">{t.booking.doctor}</legend>
                   <div className="grid gap-2">
                     {doctorList.map((x) => (
-                      <button key={x.id} onClick={() => { setDoctorId(x.id); setServiceId(''); }} className={cn('rounded-md border border-line bg-surface p-3 text-start', d === x.id && 'border-primary bg-soft')} aria-pressed={d === x.id}>
+                      <button key={x.id} onClick={() => { setDoctorId(x.id); setServiceId(''); }} className={cn('rounded-md border border-line bg-surface p-3 text-start', d === x.id && 'border-primary bg-[var(--site-soft)]')} aria-pressed={d === x.id}>
                         <p className="text-sm font-medium">{pick(x.name, locale)}</p>
                         <p className="text-xs text-muted">{pick(x.title, locale)}</p>
                       </button>
                     ))}
                   </div>
-                </fieldset>
+                </fieldset>}
                 <fieldset>
                   <legend className="mb-2 text-[13px] font-medium">{t.booking.service}</legend>
                   <div className="divide-y divide-line rounded-md border border-line bg-surface">
@@ -249,7 +256,7 @@ export default function BookingPage({ params }: { params: Promise<{ slug: string
               <fieldset>
                 <legend className="mb-2 text-[13px] font-medium">{t.booking.payment}</legend>
                 <div className="space-y-2">
-                  <label className="flex items-center gap-3 rounded-md border border-primary bg-soft px-4 py-3 text-sm">
+                  <label className="flex items-center gap-3 rounded-md border border-primary bg-[var(--site-soft)] px-4 py-3 text-sm">
                     <input type="radio" checked readOnly className="accent-[var(--brand-primary)]" />{t.booking.payAtClinic}
                   </label>
                   <label className="flex items-center gap-3 rounded-md border border-line px-4 py-3 text-sm text-subtle" aria-disabled>
@@ -295,6 +302,7 @@ export default function BookingPage({ params }: { params: Promise<{ slug: string
               <p className="tabular mt-1 text-2xl font-semibold tracking-wide" dir="ltr">{requested.reference}</p>
               <p className="mt-4 text-sm">{fmtDate(date, locale)} · <span className="tabular">{fmtTime(requested.startAt, locale)}</span></p>
               <p className="mt-1 text-sm text-muted">{pick(doctor?.name, locale)}</p>
+              {requested.trackToken && <TrackLink token={requested.trackToken} />}
             </div>
           )}
 
@@ -306,10 +314,25 @@ export default function BookingPage({ params }: { params: Promise<{ slug: string
               <p className="tabular mt-1 text-2xl font-semibold tracking-wide" dir="ltr">{result.reference}</p>
               <p className="mt-4 text-sm">{fmtDate(result.serviceDate, locale)} · <span className="tabular">{fmtTime(result.startAt, locale)}</span></p>
               <p className="mt-1 text-sm text-muted">{pick(result.doctor.name, locale)}</p>
+              {result.trackToken && <TrackLink token={result.trackToken} />}
             </div>
           )}
         </div>
       </div>
     </main>
+  );
+}
+
+/** The patient keeps this link: it shows her booking and, on the day, her place in the queue. */
+function TrackLink({ token }: { token: string }) {
+  const { locale } = useI18n();
+  const ar = locale === 'ar';
+  const href = `/${locale}/t/${token}`;
+  return (
+    <div className="mx-auto mt-8 max-w-sm rounded-2xl bg-white/70 p-5 text-start ring-1 ring-[var(--site-ink)]/10">
+      <p className="flex items-center gap-2 font-medium"><Radio className="size-4 text-[var(--site-gold)]" aria-hidden />{ar ? 'تابعي حجزك ودورك' : 'Follow your booking and queue'}</p>
+      <p className="mt-1 text-sm opacity-70">{ar ? 'احفظي اللينك ده. يوم الكشف هيوريكي رقمك وقدامك كام.' : 'Save this link. On the day it shows your number and how many are ahead.'}</p>
+      <Link href={href} className="mt-4 inline-flex h-10 items-center rounded-full bg-[var(--site-ink)] px-5 text-sm font-medium text-white">{ar ? 'افتحي صفحة المتابعة' : 'Open tracking page'}</Link>
+    </div>
   );
 }

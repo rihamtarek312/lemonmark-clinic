@@ -1,9 +1,9 @@
 import { Controller, Get, HttpCode, Inject, Ip, Param, Post } from '@nestjs/common';
-import { randomInt } from 'node:crypto';
+import { randomBytes, randomInt } from 'node:crypto';
 import type Redis from 'ioredis';
 import { ApiTags } from '@nestjs/swagger';
 import { z } from 'zod/v4';
-import type { PublicClinic, PublicDoctor, PublicService } from '@lm/shared';
+import type { BilingualText, PublicClinic, PublicDoctor, PublicService } from '@lm/shared';
 import { Public } from '../common/auth-context';
 import { AppError, NotFound } from '../common/errors';
 import { ApiZodBody, ApiZodQuery, ZBody, ZQuery, zDate, zPhone, zUuid } from '../common/zod';
@@ -11,6 +11,19 @@ import { REDIS } from '../common/redis.module';
 import { AppointmentsService } from '../booking/appointments.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { AvailabilityService } from '../booking/availability.service';
+
+const LINK_KEYS = ['instagram', 'facebook', 'tiktok', 'whatsapp', 'website'] as const;
+/** Only https links for known networks reach the page. */
+function safeLinks(v: unknown): PublicDoctor['socialLinks'] {
+  const out: PublicDoctor['socialLinks'] = {};
+  if (v && typeof v === 'object') for (const k of LINK_KEYS) {
+    const url = (v as Record<string, unknown>)[k];
+    if (typeof url === 'string' && /^https:\/\/[^\s"'<>]+$/.test(url)) out[k] = url;
+  }
+  return out;
+}
+
+const LookupIn = z.object({ reference: z.string().trim().toUpperCase().regex(/^BK-[A-Z0-9]{6}$/), phone: zPhone });
 
 const SlotsQuery = z.object({ branchId: zUuid, doctorId: zUuid, serviceId: zUuid, date: zDate });
 const RequestIn = z.object({
@@ -55,7 +68,7 @@ export class PublicController {
         tx.tenantSettings.findUnique({ where: { tenantId: t.id } }),
       ]);
       return {
-        id: t.id, slug: t.slug, name: { ar: t.nameAr, en: t.nameEn }, logoUrl: t.logoUrl, brandPrimary: t.brandPrimary,
+        id: t.id, slug: t.slug, name: { ar: t.nameAr, en: t.nameEn }, logoUrl: t.logoUrl, brandPrimary: t.brandPrimary, publicBackground: t.publicBackground,
         timezone: t.timezone, currency: t.currency, onlinePaymentEnabled: settings?.onlinePaymentEnabled ?? false,
         bookingRequests: settings?.publicBookingRequests ?? false,
         branches: branches.map((b) => ({ id: b.id, name: { ar: b.nameAr, en: b.nameEn }, address: b.address })),
@@ -82,14 +95,17 @@ export class PublicController {
     return this.db.withTenant(t.id, async (tx) => {
       const docs = await tx.doctor.findMany({
         where: { tenantId: t.id, isBookable: true },
-        include: { services: { where: { service: { isActive: true, isPublic: true } } }, schedules: { where: { branch: { isActive: true, isPublic: true } }, select: { branchId: true, weekday: true } } },
+        include: { services: { where: { service: { isActive: true, isPublic: true } } }, schedules: { where: { branch: { isActive: true, isPublic: true } }, select: { branchId: true, weekday: true, startTime: true, endTime: true }, orderBy: { startTime: 'asc' } } },
         orderBy: { createdAt: 'asc' },
       });
       return docs.map((d) => ({
         id: d.id, name: { ar: d.nameAr, en: d.nameEn }, title: { ar: d.titleAr, en: d.titleEn },
         bio: d.bioAr || d.bioEn ? { ar: d.bioAr ?? '', en: d.bioEn ?? '' } : null,
         branchIds: [...new Set(d.schedules.map((s) => s.branchId))], serviceIds: d.services.map((s) => s.serviceId),
-        workdays: [...new Map(d.schedules.map((s) => [`${s.branchId}:${s.weekday}`, { branchId: s.branchId, weekday: s.weekday }])).values()],
+        workdays: [...new Map(d.schedules.map((s) => [`${s.branchId}:${s.weekday}`, { branchId: s.branchId, weekday: s.weekday, startTime: s.startTime, endTime: s.endTime }])).values()],
+        photoUrl: d.photoUrl,
+        credentials: Array.isArray(d.credentials) ? (d.credentials as BilingualText[]) : [],
+        socialLinks: safeLinks(d.socialLinks),
       }));
     });
   }
@@ -154,6 +170,24 @@ export class PublicController {
       if (isNew) await this.db.withTenant(t.id, (tx) => tx.patient.deleteMany({ where: { tenantId: t.id, id: patientId, appointments: { none: {} } } })).catch(() => undefined);
       throw e;
     });
-    return { reference: a.reference, status: a.status, startAt: a.startAt };
+    return { reference: a.reference, status: a.status, startAt: a.startAt, trackToken: a.trackToken ?? null };
+  }
+
+  /** Lost the tracking link? Booking number + the phone used to book gives it back. */
+  @Public()
+  @Post(':slug/track-lookup')
+  @HttpCode(200)
+  @ApiZodBody(LookupIn)
+  async trackLookup(@Param('slug') slug: string, @Ip() ip: string, @ZBody(LookupIn) b: z.infer<typeof LookupIn>) {
+    const t = await this.resolve({ slug });
+    await this.limit(`tracklookup:ip:${t.id}:${ip}`, 10, 900);
+    const a = await this.db.withTenant(t.id, async (tx) => {
+      const found = await tx.appointment.findFirst({ where: { tenantId: t.id, reference: b.reference, patient: { phone: b.phone } }, select: { id: true, trackToken: true } });
+      if (!found || found.trackToken) return found;
+      // Bookings made before tracking links existed get one now.
+      return tx.appointment.update({ where: { id: found.id }, data: { trackToken: randomBytes(24).toString('base64url') }, select: { id: true, trackToken: true } });
+    });
+    if (!a) throw new AppError('BOOKING_NOT_FOUND', 'No booking matches this number and phone', 404);
+    return { trackToken: a.trackToken };
   }
 }

@@ -8,6 +8,8 @@ export interface PublicClinic {
   name: BilingualText;
   logoUrl: string | null;
   brandPrimary: string;
+  /** Page background on the public site (null = default). */
+  publicBackground: string | null;
   timezone: string;
   currency: string;
   onlinePaymentEnabled: boolean;
@@ -24,7 +26,10 @@ export interface PublicDoctor {
   branchIds: string[];
   serviceIds: string[];
   /** ISO weekdays (1 = Monday … 7 = Sunday) the doctor works at each public branch. */
-  workdays: { branchId: string; weekday: number }[];
+  workdays: { branchId: string; weekday: number; startTime?: string; endTime?: string }[];
+  photoUrl: string | null;
+  credentials: BilingualText[];
+  socialLinks: Partial<Record<'instagram' | 'facebook' | 'tiktok' | 'whatsapp' | 'website', string>>;
 }
 
 export interface PublicService {
@@ -66,6 +71,8 @@ export interface AppointmentView {
   patient?: { id: string; fullName: string; phone: string; mrn: string };
   queue?: { ticketId: string; ticketLabel: string; state: QueueState } | null;
   paymentMethod: 'CLINIC' | 'ONLINE';
+  /** Opens the no-login tracking page: /{locale}/t/{trackToken}. */
+  trackToken?: string | null;
 }
 
 export interface StaffQueueTicket {
@@ -96,4 +103,26 @@ export interface AuthTokens {
   accessToken: string;
   refreshToken: string;
   expiresIn: number;
+}
+
+/** No-login tracking page for one booking. Never includes the patient's name or any clinical data. */
+export interface PublicTracking {
+  reference: string;
+  status: AppointmentStatus;
+  clinic: { name: BilingualText; brandPrimary: string; publicBackground: string | null; slug: string };
+  doctor: { name: BilingualText; photoUrl: string | null };
+  service: BilingualText;
+  branch: { name: BilingualText; address: string | null; phone: string | null };
+  startAt: string;
+  serviceDate: string;
+  isToday: boolean;
+  queue: {
+    myTicket: string;
+    myState: QueueState;
+    currentTicket: string | null;
+    patientsAhead: number;
+    estimatedWaitMinutes: number | null;
+    paused: boolean;
+  } | null;
+  updatedAt: string;
 }

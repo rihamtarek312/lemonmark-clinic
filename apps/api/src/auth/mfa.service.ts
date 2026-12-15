@@ -8,10 +8,13 @@ import { AppError } from '../common/errors';
 import { env } from '../config/env';
 import { newSecret, openSecret, otpauthUri, sealSecret, verifyTotp } from './totp';
 
-/** Permissions that make an account "privileged" and therefore subject to mandatory MFA. */
-export const PRIVILEGED_PERMISSIONS: string[] = [
-  P.STAFF_MANAGE, P.ROLE_MANAGE, P.TENANT_SETTINGS_MANAGE, P.CLINICAL_WRITE, P.FINANCE_MANAGE, P.AUDIT_READ,
-];
+/**
+ * Who must use two-factor login: the platform owner, clinic owners, doctors, and anyone who can manage
+ * staff or roles (they could otherwise give themselves owner access). Reception, nurses, accountants
+ * and other staff sign in with a password only.
+ */
+export const MFA_ROLE_KEYS = ['CLINIC_OWNER', 'DOCTOR'];
+export const PRIVILEGED_PERMISSIONS: string[] = [P.STAFF_MANAGE, P.ROLE_MANAGE];
 const MAX_ATTEMPTS = 5;
 
 @Injectable()
@@ -22,9 +25,9 @@ export class MfaService {
     return this.db.asSystem(async (tx) => {
       const u = await tx.user.findUniqueOrThrow({
         where: { id: userId },
-        select: { platformRole: true, memberships: { where: { isActive: true }, select: { role: { select: { permissions: true } } } } },
+        select: { platformRole: true, memberships: { where: { isActive: true }, select: { role: { select: { key: true, permissions: true } } } } },
       });
-      return u.platformRole === 'SAAS_OWNER' || u.memberships.some((m) => m.role.permissions.some((p) => PRIVILEGED_PERMISSIONS.includes(p)));
+      return u.platformRole === 'SAAS_OWNER' || u.memberships.some((m) => MFA_ROLE_KEYS.includes(m.role.key) || m.role.permissions.some((p) => PRIVILEGED_PERMISSIONS.includes(p)));
     });
   }
 

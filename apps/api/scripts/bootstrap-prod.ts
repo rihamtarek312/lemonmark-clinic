@@ -71,6 +71,7 @@ async function main() {
           console.log(`clinic created: ${c.slug}`);
         }
         await ensureServices(db, c);
+        await ensureProfile(db, c);
       }
     }
     console.log('bootstrap complete');
@@ -119,6 +120,25 @@ async function ensureServices(db: PrismaClient, c: any) {
       const svc = await tx.service.create({ data: { tenantId: tenant.id, nameAr: s.nameAr, nameEn: s.nameEn, durationMinutes: s.durationMinutes, priceEgp: s.priceEgp, isPublic: s.isPublic ?? true } });
       if (doctors.length) await tx.doctorService.createMany({ data: doctors.map((d) => ({ tenantId: tenant.id, doctorId: d.id, serviceId: svc.id })), skipDuplicates: true });
       console.log(`service added: ${s.nameEn}`);
+    }
+  });
+}
+
+/** Fills the public profile and site colors once; anything already set (or edited in the app) is left alone. */
+async function ensureProfile(db: PrismaClient, c: any) {
+  await db.$transaction(async (tx) => {
+    await tx.$executeRawUnsafe(`SELECT set_config('app.rls_bypass', 'on', true)`);
+    const tenant = await tx.tenant.findUniqueOrThrow({ where: { slug: c.slug } });
+    if (c.branding && !tenant.publicBackground) {
+      await tx.tenant.update({ where: { id: tenant.id }, data: { brandPrimary: c.branding.brandPrimary, brandSecondary: c.branding.brandSecondary, publicBackground: c.branding.publicBackground } });
+      console.log('branding set');
+    }
+    if (c.doctor?.photoUrl) {
+      const updated = await tx.doctor.updateMany({
+        where: { tenantId: tenant.id, nameAr: c.doctor.nameAr, photoUrl: null },
+        data: { photoUrl: c.doctor.photoUrl, credentials: c.doctor.credentials ?? [], socialLinks: c.doctor.socialLinks ?? {} },
+      });
+      if (updated.count) console.log('doctor profile set');
     }
   });
 }

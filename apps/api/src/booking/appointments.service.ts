@@ -50,6 +50,7 @@ export function toView(a: AppointmentRow, opts: { includePatient: boolean }): Ap
     ...(opts.includePatient ? { patient: a.patient } : {}),
     queue: a.queueTicket ? { ticketId: a.queueTicket.id, ticketLabel: a.queueTicket.label, state: a.queueTicket.state } : null,
     paymentMethod: a.paymentMethod,
+    trackToken: a.trackToken ?? null,
   };
 }
 
@@ -96,7 +97,7 @@ export class AppointmentsService {
           try {
             const appt = await tx.appointment.create({
               data: {
-                tenantId, reference: newReference(), branchId: input.branchId, doctorId: input.doctorId,
+                tenantId, reference: newReference(), trackToken: randomBytes(24).toString('base64url'), branchId: input.branchId, doctorId: input.doctorId,
                 serviceId: input.serviceId, patientId: input.patientId, startAt, endAt, serviceDate: dateOnly(date),
                 source: input.source, paymentMethod: input.paymentMethod, priceEgp: service.priceEgp,
                 notes: input.notes, createdByUserId: actor.kind === 'staff' ? actor.userId : null,

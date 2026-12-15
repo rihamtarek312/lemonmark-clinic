@@ -55,6 +55,7 @@ model Tenant {
   logoUrl           String?
   brandPrimary      String              @default("#183E38")
   brandSecondary    String              @default("#789B8C")
+  publicBackground  String?
   setupCompletedAt  DateTime?           @db.Timestamptz(3)
   createdAt         DateTime            @default(now()) @db.Timestamptz(3)
   updatedAt         DateTime            @updatedAt @db.Timestamptz(3)
@@ -248,6 +249,9 @@ model Doctor {
   titleAr       String
   bioEn         String?
   bioAr         String?
+  photoUrl      String?
+  credentials   Json               @default("[]") // [{ ar, en }]
+  socialLinks   Json               @default("{}") // { instagram, facebook, tiktok, whatsapp, website }
   isBookable    Boolean            @default(true)
   createdAt     DateTime           @default(now()) @db.Timestamptz(3)
   tenant        Tenant             @relation(fields: [tenantId], references: [id], onDelete: Restrict)
@@ -407,6 +411,7 @@ model Appointment {
   rescheduledFromId String?         @db.Uuid
   cancelledAt     DateTime?         @db.Timestamptz(3)
   cancelReason    String?
+  trackToken      String?           @unique
   createdByUserId String?           @db.Uuid
   createdAt       DateTime          @default(now()) @db.Timestamptz(3)
   updatedAt       DateTime          @updatedAt @db.Timestamptz(3)

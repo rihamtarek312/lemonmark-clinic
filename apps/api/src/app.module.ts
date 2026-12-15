@@ -23,6 +23,7 @@ import { PlatformAdminController } from './platform/platform-admin.controller';
 import { ClinicController } from './clinic/clinic.controller';
 import { ClinicAdminController } from './clinic/clinic-admin.controller';
 import { PublicController } from './public/public.controller';
+import { PublicTrackController } from './public/public-track.controller';
 import { AvailabilityService } from './booking/availability.service';
 import { AppointmentsService } from './booking/appointments.service';
 import { AppointmentsController } from './booking/appointments.controller';
@@ -69,7 +70,7 @@ const redisUrl = new URL(env().REDIS_URL);
     NotificationsModule,
   ],
   controllers: [
-    HealthController, AuthController, PlatformController, PlatformAdminController, ClinicController, ClinicAdminController, PublicController,
+    HealthController, AuthController, PlatformController, PlatformAdminController, ClinicController, ClinicAdminController, PublicController, PublicTrackController,
     AppointmentsController, PatientsController, PatientPortalController, QueueController, ClinicalController, PregnancyController, IvfController, FinanceController, CrmController, SurgeriesController,
   ],
   providers: [

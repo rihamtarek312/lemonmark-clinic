@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { CalendarPlus, LogIn, PhoneCall, Receipt } from 'lucide-react';
+import { CalendarPlus, LogIn, MessageCircle, PhoneCall, Receipt } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { PERMISSIONS as P, type AppointmentView, type StaffQueueView } from '@lm/shared';
 import { PageHeader } from '@/components/staff/shell';
@@ -189,6 +189,18 @@ export default function ReceptionPage() {
                         <Button size="sm" variant="soft" onClick={() => confirmBooking(a)} loading={busy === a.id}>
                           <PhoneCall aria-hidden />{locale === 'ar' ? 'تأكيد بعد الاتصال' : 'Confirm after call'}
                         </Button>
+                      )}
+                      {a.trackToken && a.patient?.phone && ['BOOKED', 'CONFIRMED', 'CHECKED_IN'].includes(a.status) && (
+                        <a
+                          className={buttonVariants({ size: 'sm', variant: 'ghost' })}
+                          target="_blank" rel="noopener noreferrer"
+                          title={locale === 'ar' ? 'يفتح واتساب برسالة فيها لينك متابعة الحجز والدور' : 'Opens WhatsApp with the booking-tracking link'}
+                          href={`https://wa.me/${a.patient.phone.replace(/\D/g, '')}?text=${encodeURIComponent(
+                            (locale === 'ar' ? 'تقدري تتابعي حجزك ودورك يوم الكشف من هنا: ' : 'Follow your booking and queue here: ') + `${window.location.origin}/ar/t/${a.trackToken}`,
+                          )}`}
+                        >
+                          <MessageCircle aria-hidden />{locale === 'ar' ? 'ابعتي لينك المتابعة' : 'Send tracking link'}
+                        </a>
                       )}
                       {['CHECKED_IN', 'COMPLETED'].includes(a.status) && can(P.BILLING_COLLECT) && (
                         <Button size="sm" variant="ghost" onClick={() => invoice(a)} loading={busy === a.id}>

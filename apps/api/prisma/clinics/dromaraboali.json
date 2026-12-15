@@ -9,7 +9,29 @@
     "nameAr": "د. عمر أبو علي",
     "nameEn": "Dr. Omar Abouali",
     "titleAr": "رعاية الخصوبة وبطانة الرحم المهاجرة",
-    "titleEn": "Fertility care and endometriosis"
+    "titleEn": "Fertility care and endometriosis",
+    "photoUrl": "/clinics/dromaraboali/dr-omar.jpg",
+    "credentials": [
+      {
+        "ar": "زمالة الكلية الملكية MRCOG — لندن",
+        "en": "MRCOG — Royal College, London"
+      },
+      {
+        "ar": "ماجستير بطانة الرحم والخصوبة — أكسفورد",
+        "en": "MSc Endometriosis & Fertility — Oxford"
+      },
+      {
+        "ar": "دبلومة الأمراض الوراثية — هارفارد",
+        "en": "Diploma in Genetic Diseases — Harvard"
+      }
+    ],
+    "socialLinks": {
+      "instagram": "https://www.instagram.com/dromaraboali",
+      "facebook": "https://www.facebook.com/61551952805857",
+      "tiktok": "https://www.tiktok.com/@dromaraboali",
+      "whatsapp": "https://wa.me/201004044165",
+      "website": "https://omaraboali.com"
+    }
   },
   "branches": [
     {
@@ -133,5 +155,10 @@
       "isPublic": true
     }
   ],
-  "showPricesOnline": false
+  "showPricesOnline": false,
+  "branding": {
+    "brandPrimary": "#1C2C4E",
+    "brandSecondary": "#D69A45",
+    "publicBackground": "#FAF6EF"
+  }
 }

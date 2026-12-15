@@ -395,6 +395,10 @@ describe('MFA for privileged staff', () => {
       // A receptionist is not privileged and signs in without MFA.
       const rec = await api(app).post('/v1/auth/staff/login').send({ email: `reception@${A.slug}.test`, password: PASSWORD });
       expect(rec.body.accessToken).toBeDefined();
+      // Neither is an accountant (finance, but no staff management).
+      const accEmail = `accountant@${A.slug}.test`;
+      await api(app).post('/v1/clinic/staff').set(auth(A.ownerToken, A.tenantId)).send({ email: accEmail, fullName: 'Accountant', roleKey: 'ACCOUNTANT', temporaryPassword: PASSWORD });
+      expect((await api(app).post('/v1/auth/staff/login').send({ email: accEmail, password: PASSWORD })).body.accessToken).toBeDefined();
     } finally {
       process.env.MFA_ENFORCED = 'false';
       resetEnvCache();
@@ -662,7 +666,21 @@ describe('Website booking requests (no SMS)', () => {
     const r = await api(app).post(`/v1/public/clinics/${A.slug}/booking-requests`).send(body);
     expect(r.status).toBe(201);
     expect(r.body.status).toBe('BOOKED');
-    expect(Object.keys(r.body).sort()).toEqual(['reference', 'startAt', 'status']);
+    expect(Object.keys(r.body).sort()).toEqual(['reference', 'startAt', 'status', 'trackToken']);
+    // The tracking link shows time and place only — no name, phone or notes — and nothing for a wrong token.
+    const tr = await api(app).get(`/v1/public/track/${r.body.trackToken}`);
+    expect(tr.status).toBe(200);
+    expect(tr.body.reference).toBe(r.body.reference);
+    expect(tr.body.isToday).toBe(false);
+    expect(tr.body.queue).toBeNull();
+    expect(JSON.stringify(tr.body)).not.toMatch(/Web Visitor|218912345678|notes|patient/i);
+    expect((await api(app).get(`/v1/public/track/${'x'.repeat(32)}`)).status).toBe(404);
+    expect((await api(app).get('/v1/public/track/short')).status).toBe(404);
+    // Booking number + phone recovers the link; a wrong phone does not.
+    const look = await api(app).post(`/v1/public/clinics/${A.slug}/track-lookup`).send({ reference: r.body.reference.toLowerCase(), phone: '00218912345678' });
+    expect(look.body.trackToken).toBe(r.body.trackToken);
+    expect((await api(app).post(`/v1/public/clinics/${A.slug}/track-lookup`).send({ reference: r.body.reference, phone: '01000000000' })).body.error.code).toBe('BOOKING_NOT_FOUND');
+    expect((await api(app).post(`/v1/public/clinics/${B.slug}/track-lookup`).send({ reference: r.body.reference, phone: '+218912345678' })).status).toBe(404);
     // Same slot again is refused; Libyan number was stored in E.164.
     expect((await api(app).post(`/v1/public/clinics/${A.slug}/booking-requests`).send({ ...body, phone: '00218912345679' })).status).toBe(409);
     const list = await api(app).get('/v1/patients').set(auth(A.receptionToken, A.tenantId)).query({ q: 'Web Visitor' });
