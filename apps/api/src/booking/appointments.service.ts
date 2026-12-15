@@ -76,7 +76,7 @@ export class AppointmentsService {
           tx.service.findFirst({ where: { tenantId, id: input.serviceId, isActive: true } }),
         ]);
         if (tenant.status !== 'ACTIVE') throw new AppError('CLINIC_NOT_ACCEPTING', 'This clinic is not accepting bookings', HttpStatus.FORBIDDEN);
-        if (!branch) throw NotFound('Branch');
+        if (!branch || (!opts.staff && !branch.isPublic)) throw NotFound('Branch');
         if (!patient) throw NotFound('Patient');
         if (!service) throw NotFound('Service');
         if (!opts.staff && !service.isPublic) throw NotFound('Service');

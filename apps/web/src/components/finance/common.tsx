@@ -17,6 +17,8 @@ const CODES: Record<string, { ar: string; en: string }> = {
   INVOICE_VOID: { ar: 'الفاتورة ملغاة.', en: 'Invoice is void.' },
   PRICE_REQUIRED: { ar: 'اكتبي سعر البند.', en: 'Enter the item price.' },
   DESCRIPTION_REQUIRED: { ar: 'اكتبي وصف البند.', en: 'Enter the item description.' },
+  OPERATIVE_NOTES_REQUIRED: { ar: 'اكتبي تقرير العملية قبل تحديدها "تمت".', en: 'Write the operative report before marking it done.' },
+  REASON_REQUIRED: { ar: 'اكتبي سبب الإلغاء.', en: 'Enter a cancellation reason.' },
   IDEMPOTENCY_CONFLICT: { ar: 'تم تسجيل هذه العملية من قبل ببيانات مختلفة.', en: 'This operation was already recorded with different data.' },
 };
 

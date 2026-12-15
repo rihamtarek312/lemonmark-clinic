@@ -10,7 +10,7 @@ import { AuditService } from '../audit/audit.service';
 import { AppError, Conflict, Forbidden, NotFound } from '../common/errors';
 
 const Bi = { nameEn: z.string().trim().min(1).max(120), nameAr: z.string().trim().min(1).max(120) };
-const BranchIn = z.object({ ...Bi, address: z.string().max(300).optional(), phone: z.string().max(30).optional() });
+const BranchIn = z.object({ ...Bi, address: z.string().max(300).optional(), phone: z.string().max(30).optional(), isPublic: z.boolean().optional() });
 const ServiceIn = z.object({ ...Bi, durationMinutes: z.number().int().min(5).max(480), priceEgp: z.number().min(0).max(1_000_000), isPublic: z.boolean().default(true) });
 const ServicePatch = ServiceIn.partial().extend({ isActive: z.boolean().optional() });
 const DoctorIn = z.object({
@@ -61,7 +61,7 @@ export class ClinicController {
       return {
         tenant: { id: tenant.id, slug: tenant.slug, clinicCode: tenant.clinicCode, name: { ar: tenant.nameAr, en: tenant.nameEn }, status: tenant.status, timezone: tenant.timezone, currency: tenant.currency, brandPrimary: tenant.brandPrimary, brandSecondary: tenant.brandSecondary, logoUrl: tenant.logoUrl, setupCompleted: !!tenant.setupCompletedAt },
         settings,
-        branches: branches.map((b) => ({ id: b.id, name: { ar: b.nameAr, en: b.nameEn }, address: b.address, phone: b.phone, isActive: b.isActive })),
+        branches: branches.map((b) => ({ id: b.id, name: { ar: b.nameAr, en: b.nameEn }, address: b.address, phone: b.phone, isActive: b.isActive, isPublic: b.isPublic })),
         doctors: doctors.map((d) => ({
           id: d.id, name: { ar: d.nameAr, en: d.nameEn }, title: { ar: d.titleAr, en: d.titleEn }, bio: { ar: d.bioAr ?? '', en: d.bioEn ?? '' }, membershipId: d.membershipId, isBookable: d.isBookable,
           serviceIds: d.services.map((s) => s.serviceId),

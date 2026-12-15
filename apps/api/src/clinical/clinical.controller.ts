@@ -127,7 +127,7 @@ export class ClinicalController {
   @Get('patients/:id/chart')
   chart(@CurrentTenant() t: TenantContext, @CurrentPrincipal() p: Principal, @Param('id', ParseUUIDPipe) id: string) {
     return this.db.withTenant(t.tenantId, async (tx) => {
-      const patient = await tx.patient.findFirst({ where: { tenantId: t.tenantId, id }, select: { id: true, fullName: true, mrn: true, phone: true, dateOfBirth: true, emergencyContact: true } });
+      const patient = await tx.patient.findFirst({ where: { tenantId: t.tenantId, id }, select: { id: true, fullName: true, mrn: true, phone: true, dateOfBirth: true, emergencyContact: true, maritalStatus: true, husbandName: true, marriageDate: true } });
       if (!patient) throw NotFound('Patient');
       const [history, encounters, labResults, ultrasounds, appointments] = await Promise.all([
         tx.medicalHistoryVersion.findFirst({ where: { tenantId: t.tenantId, patientId: id }, orderBy: { version: 'desc' } }),

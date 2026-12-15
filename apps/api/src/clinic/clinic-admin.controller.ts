@@ -10,7 +10,7 @@ import { AppError, Forbidden, NotFound } from '../common/errors';
 
 const BranchPatch = z.object({
   nameEn: z.string().trim().min(1).max(120).optional(), nameAr: z.string().trim().min(1).max(120).optional(),
-  address: z.string().max(300).nullable().optional(), phone: z.string().max(30).nullable().optional(), isActive: z.boolean().optional(),
+  address: z.string().max(300).nullable().optional(), phone: z.string().max(30).nullable().optional(), isActive: z.boolean().optional(), isPublic: z.boolean().optional(),
 });
 const DoctorPatch = z.object({
   nameEn: z.string().trim().min(1).max(120).optional(), nameAr: z.string().trim().min(1).max(120).optional(),

@@ -1,0 +1,120 @@
+{
+  "slug": "dromaraboali",
+  "nameAr": "عيادات د. عمر أبو علي",
+  "nameEn": "Dr. Omar Abouali Clinics",
+  "planCode": "fertility",
+  "timezone": "Africa/Cairo",
+  "publicBookingRequests": true,
+  "doctor": {
+    "nameAr": "د. عمر أبو علي",
+    "nameEn": "Dr. Omar Abouali",
+    "titleAr": "رعاية الخصوبة وبطانة الرحم المهاجرة",
+    "titleEn": "Fertility care and endometriosis"
+  },
+  "branches": [
+    {
+      "key": "nasr",
+      "nameAr": "مدينة نصر",
+      "nameEn": "Nasr City",
+      "address": "عيادات دار الفؤاد الخاصة، 1 شارع يوسف عباس — أقرب عيادة للتجمع الخامس ومصر الجديدة",
+      "phone": "01004044165",
+      "schedule": [
+        {
+          "weekday": 6,
+          "startTime": "18:00",
+          "endTime": "21:00"
+        },
+        {
+          "weekday": 2,
+          "startTime": "18:00",
+          "endTime": "21:00"
+        }
+      ]
+    },
+    {
+      "key": "zayed",
+      "nameAr": "الشيخ زايد",
+      "nameEn": "Sheikh Zayed",
+      "address": "عيادات الندى الخاصة، الدور الأول، عيادة 111",
+      "phone": "01004044165",
+      "schedule": [
+        {
+          "weekday": 6,
+          "startTime": "12:00",
+          "endTime": "15:00"
+        },
+        {
+          "weekday": 1,
+          "startTime": "17:00",
+          "endTime": "20:00"
+        },
+        {
+          "weekday": 4,
+          "startTime": "17:00",
+          "endTime": "20:00"
+        }
+      ]
+    },
+    {
+      "key": "alex",
+      "nameAr": "الإسكندرية",
+      "nameEn": "Alexandria",
+      "address": "مستشفى المدينة للنساء، سموحة",
+      "phone": "01004044165",
+      "schedule": [
+        {
+          "weekday": 3,
+          "startTime": "19:00",
+          "endTime": "21:00"
+        }
+      ]
+    },
+    {
+      "key": "online",
+      "nameAr": "أونلاين",
+      "nameEn": "Online",
+      "phone": "01004044165",
+      "isPublic": false,
+      "schedule": [
+        {
+          "weekday": 6,
+          "startTime": "10:00",
+          "endTime": "22:00"
+        },
+        {
+          "weekday": 7,
+          "startTime": "10:00",
+          "endTime": "22:00"
+        },
+        {
+          "weekday": 1,
+          "startTime": "10:00",
+          "endTime": "22:00"
+        },
+        {
+          "weekday": 2,
+          "startTime": "10:00",
+          "endTime": "22:00"
+        },
+        {
+          "weekday": 3,
+          "startTime": "10:00",
+          "endTime": "22:00"
+        },
+        {
+          "weekday": 4,
+          "startTime": "10:00",
+          "endTime": "22:00"
+        }
+      ]
+    },
+    {
+      "key": "libya",
+      "nameAr": "ليبيا",
+      "nameEn": "Libya",
+      "isActive": false,
+      "isPublic": false,
+      "schedule": []
+    }
+  ]
+}

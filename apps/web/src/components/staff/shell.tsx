@@ -2,7 +2,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useState } from 'react';
-import { HeartPulse, Building2, CalendarDays, CalendarPlus, ClipboardList, History, LayoutGrid, ListOrdered, LogOut, Menu, Settings, ShieldCheck, Stethoscope, Tags, UserCog, Users, Wand2, X, Receipt, Wallet, TrendingDown, BarChart3, Megaphone, ListTodo, Target, PieChart, Star } from 'lucide-react';
+import { HeartPulse, Building2, CalendarDays, CalendarPlus, ClipboardList, History, LayoutGrid, ListOrdered, LogOut, Menu, Settings, ShieldCheck, Stethoscope, Tags, UserCog, Users, Wand2, X, Receipt, Scissors, Wallet, TrendingDown, BarChart3, Megaphone, ListTodo, Target, PieChart, Star } from 'lucide-react';
 import { useFin } from '@/components/finance/i18n';
 import { PERMISSIONS as P } from '@lm/shared';
 import { useI18n } from '@/lib/i18n';
@@ -25,6 +25,7 @@ export function StaffShell({ children }: { children: React.ReactNode }) {
     { href: 'appointments/new', label: t.nav.newAppointment, icon: CalendarPlus, perm: P.APPOINTMENT_MANAGE },
     { href: 'patients', label: t.nav.patients, icon: Users, perm: P.PATIENT_DEMOGRAPHICS_READ },
     { href: 'waiting-list', label: t.nav.waitingList, icon: ClipboardList, perm: P.APPOINTMENT_READ },
+    { href: 'surgeries', label: locale === 'ar' ? 'جدول العمليات' : 'Operating list', icon: Scissors, perm: P.APPOINTMENT_READ },
   ].filter((i) => s.can(i.perm));
   const finNav = [
     { href: 'finance/invoices', label: fin.invoices, icon: Receipt, perm: P.BILLING_COLLECT },

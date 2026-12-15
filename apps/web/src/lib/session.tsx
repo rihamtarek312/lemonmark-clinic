@@ -22,7 +22,7 @@ export interface StaffProfile {
 export interface Catalog {
   tenant: { id: string; slug: string; clinicCode: string; name: BilingualText; timezone: string; brandPrimary: string; brandSecondary: string; status: string; setupCompleted: boolean };
   settings: { bookingWindowDays: number; minBookingNoticeMinutes: number; cancellationNoticeHours: number; queueNotifyAhead: number; slotIntervalMinutes: number; onlinePaymentEnabled: boolean; publicBookingRequests?: boolean } | null;
-  branches: { id: string; name: BilingualText; address: string | null; phone: string | null; isActive: boolean }[];
+  branches: { id: string; name: BilingualText; address: string | null; phone: string | null; isActive: boolean; isPublic: boolean }[];
   doctors: { id: string; name: BilingualText; title: BilingualText; bio: BilingualText; membershipId: string | null; isBookable: boolean; serviceIds: string[]; schedule: { branchId: string; weekday: number; startTime: string; endTime: string }[] }[];
   services: { id: string; name: BilingualText; durationMinutes: number; priceEgp: string; isActive: boolean; isPublic: boolean }[];
 }

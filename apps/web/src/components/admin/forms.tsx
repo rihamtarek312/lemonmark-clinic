@@ -191,16 +191,16 @@ export function HoursEditor({ doctor, branchId, onDone }: { doctor: Doctor; bran
 }
 
 export function BranchForm({ initial, onDone }: { initial?: Catalog['branches'][number]; onDone: () => void }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const { api, reloadCatalog } = useSession();
   const s = useSubmit();
-  const [f, setF] = useState({ nameAr: initial?.name.ar ?? '', nameEn: initial?.name.en ?? '', address: initial?.address ?? '', phone: initial?.phone ?? '', isActive: initial?.isActive ?? true });
+  const [f, setF] = useState({ nameAr: initial?.name.ar ?? '', nameEn: initial?.name.en ?? '', address: initial?.address ?? '', phone: initial?.phone ?? '', isActive: initial?.isActive ?? true, isPublic: initial?.isPublic ?? true });
   return (
     <form
       className="space-y-4"
       onSubmit={async (e) => {
         e.preventDefault();
-        const body = { nameAr: f.nameAr, nameEn: f.nameEn, address: f.address || undefined, phone: f.phone || undefined, ...(initial ? { isActive: f.isActive } : {}) };
+        const body = { nameAr: f.nameAr, nameEn: f.nameEn, address: f.address || undefined, phone: f.phone || undefined, isPublic: f.isPublic, ...(initial ? { isActive: f.isActive } : {}) };
         if (await s.run(() => api(initial ? `/clinic/branches/${initial.id}` : '/clinic/branches', { method: initial ? 'PATCH' : 'POST', body }))) {
           await reloadCatalog();
           onDone();
@@ -213,6 +213,7 @@ export function BranchForm({ initial, onDone }: { initial?: Catalog['branches'][
         <Field label={t.admin.address} htmlFor="badr"><Input id="badr" value={f.address} onChange={(e) => setF({ ...f, address: e.target.value })} /></Field>
         <Field label={t.admin.phone} htmlFor="bph"><Input id="bph" dir="ltr" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} /></Field>
       </div>
+      <Toggle checked={f.isPublic} onChange={(v) => setF({ ...f, isPublic: v })} label={locale === 'ar' ? 'يظهر في الحجز من الموقع والأبلكيشن' : 'Shown on the website and app booking'} />
       {initial && <Toggle checked={f.isActive} onChange={(v) => setF({ ...f, isActive: v })} label={t.admin.active} />}
       {s.error && <ErrorNote message={s.error} />}
       <Button type="submit" loading={s.busy}>{t.common.save}</Button>

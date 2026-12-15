@@ -9,6 +9,9 @@
 import 'dotenv/config';
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { randomBytes } from 'node:crypto';
+import { DEFAULT_ROLES } from '@lm/shared';
 import * as argon2 from 'argon2';
 import { Client } from 'pg';
 import { PrismaPg } from '@prisma/adapter-pg';
@@ -57,10 +60,44 @@ async function main() {
         console.log('platform owner role granted');
       }
     }
+    // 5. Clinics described in prisma/clinics/*.json (created once; later changes are made in the app).
+    const dir = join(__dirname, '..', 'prisma', 'clinics');
+    const owner = email ? await db.user.findUnique({ where: { email } }) : null;
+    if (owner && existsSync(dir)) {
+      for (const file of readdirSync(dir).filter((f) => f.endsWith('.json'))) {
+        const c = JSON.parse(readFileSync(join(dir, file), 'utf8'));
+        if (await db.tenant.findUnique({ where: { slug: c.slug } })) continue;
+        await createClinic(db, c, owner.id);
+        console.log(`clinic created: ${c.slug}`);
+      }
+    }
     console.log('bootstrap complete');
   } finally {
     await db.$disconnect();
   }
+}
+
+const CODE = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+async function createClinic(db: PrismaClient, c: any, ownerUserId: string) {
+  await db.$transaction(async (tx) => {
+    await tx.$executeRawUnsafe(`SELECT set_config('app.rls_bypass', 'on', true)`);
+    const plan = await tx.subscriptionPlan.findUniqueOrThrow({ where: { code: c.planCode } });
+    const tenant = await tx.tenant.create({ data: { slug: c.slug, clinicCode: Array.from(randomBytes(6), (b) => CODE[b % CODE.length]).join(''), nameAr: c.nameAr, nameEn: c.nameEn, timezone: c.timezone, status: 'ACTIVE' } });
+    await tx.tenantSettings.create({ data: { tenantId: tenant.id, publicBookingRequests: !!c.publicBookingRequests } });
+    const now = new Date();
+    await tx.subscription.create({ data: { tenantId: tenant.id, planId: plan.id, status: 'ACTIVE', startsAt: now, endsAt: new Date(now.getTime() + 365 * 86400000) } });
+    await tx.featureFlag.createMany({ data: plan.modules.map((key) => ({ tenantId: tenant.id, key })) });
+    const roles: Record<string, string> = {};
+    for (const [key, r] of Object.entries(DEFAULT_ROLES)) {
+      roles[key] = (await tx.role.create({ data: { tenantId: tenant.id, key, nameEn: r.nameEn, nameAr: r.nameAr, isSystem: true, permissions: r.permissions } })).id;
+    }
+    await tx.tenantMembership.create({ data: { tenantId: tenant.id, userId: ownerUserId, roleId: roles.CLINIC_OWNER } });
+    const doctor = await tx.doctor.create({ data: { tenantId: tenant.id, nameAr: c.doctor.nameAr, nameEn: c.doctor.nameEn, titleAr: c.doctor.titleAr, titleEn: c.doctor.titleEn } });
+    for (const b of c.branches) {
+      const branch = await tx.branch.create({ data: { tenantId: tenant.id, nameAr: b.nameAr, nameEn: b.nameEn, address: b.address, phone: b.phone, isActive: b.isActive ?? true, isPublic: b.isPublic ?? true } });
+      if (b.schedule?.length) await tx.doctorSchedule.createMany({ data: b.schedule.map((s: any) => ({ tenantId: tenant.id, doctorId: doctor.id, branchId: branch.id, ...s })) });
+    }
+  });
 }
 
 main().catch((e) => {

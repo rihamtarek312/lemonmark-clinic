@@ -18,7 +18,7 @@ export interface Encounter {
 export interface LabResult { id: string; testName: string; value: string; unit: string | null; referenceRange: string | null; flag: string | null; takenAt: string; visibleToPatient: boolean }
 export interface Ultrasound { id: string; kind: string; findings: string; impression: string | null; performedAt: string; visibleToPatient: boolean }
 export interface Chart {
-  patient: { id: string; fullName: string; mrn: string; phone: string; dateOfBirth: string | null; emergencyContact: string | null };
+  patient: { id: string; fullName: string; mrn: string; phone: string; dateOfBirth: string | null; emergencyContact: string | null; maritalStatus: 'SINGLE' | 'MARRIED' | 'DIVORCED' | 'WIDOWED' | null; husbandName: string | null; marriageDate: string | null };
   history: History | null;
   encounters: Encounter[];
   labResults: LabResult[];

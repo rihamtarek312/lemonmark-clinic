@@ -1,4 +1,5 @@
 'use client';
+import { MaritalFields, maritalBody, emptyMarital, type MaritalValue } from '@/components/patients/marital';
 import { useEffect, useState } from 'react';
 import { Search, UserPlus } from 'lucide-react';
 import { PERMISSIONS as P } from '@lm/shared';
@@ -24,6 +25,7 @@ export function PatientPicker({ value, onChange }: { value: PatientLite | null; 
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [dob, setDob] = useState('');
+  const [marital, setMarital] = useState<MaritalValue>(emptyMarital);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -88,10 +90,10 @@ export function PatientPicker({ value, onChange }: { value: PatientLite | null; 
             setBusy(true);
             setErr(null);
             try {
-              const p = await api<PatientLite>('/patients', { method: 'POST', body: { fullName: name, phone, ...(dob ? { dateOfBirth: dob } : {}) } });
+              const p = await api<PatientLite>('/patients', { method: 'POST', body: { fullName: name, phone, ...(dob ? { dateOfBirth: dob } : {}), ...maritalBody(marital) } });
               onChange(p);
             } catch (e) {
-              setErr(e instanceof ApiError && e.code === 'VALIDATION_FAILED' ? (locale === 'ar' ? 'تأكدي من الاسم ورقم الموبايل المصري' : 'Check the name and Egyptian mobile number') : t.common.error);
+              setErr(e instanceof ApiError && e.code === 'VALIDATION_FAILED' ? (locale === 'ar' ? 'تأكدي من الاسم ورقم الموبايل' : 'Check the name and mobile number') : t.common.error);
             } finally {
               setBusy(false);
             }
@@ -100,6 +102,7 @@ export function PatientPicker({ value, onChange }: { value: PatientLite | null; 
           <Field label={t.booking.fullName} htmlFor="pname"><Input id="pname" required value={name} onChange={(e) => setName(e.target.value)} /></Field>
           <Field label={t.auth.phone} htmlFor="pphone" hint="01xxxxxxxxx"><Input id="pphone" required inputMode="tel" dir="ltr" value={phone} onChange={(e) => setPhone(e.target.value)} /></Field>
           <Field label={t.booking.dob} htmlFor="pdob"><Input id="pdob" type="date" dir="ltr" value={dob} onChange={(e) => setDob(e.target.value)} /></Field>
+          <MaritalFields value={marital} onChange={setMarital} idPrefix="pp" />
           {err && <ErrorNote message={err} />}
           <Button type="submit" variant="secondary" className="w-full" loading={busy}><UserPlus aria-hidden />{t.patient.register}</Button>
         </form>

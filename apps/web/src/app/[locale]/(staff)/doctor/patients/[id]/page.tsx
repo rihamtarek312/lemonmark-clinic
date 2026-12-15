@@ -7,6 +7,8 @@ import { PERMISSIONS as P } from '@lm/shared';
 import type { Chart, History } from '@/components/clinical/types';
 import { PregnancyTab } from '@/components/clinical/pregnancy-tab';
 import { IvfTab } from '@/components/clinical/ivf-tab';
+import { SurgeriesTab, useSurgeryLabels } from '@/components/clinical/surgeries-tab';
+import { useMaritalLabels } from '@/components/patients/marital';
 import { Toggle, useSubmit } from '@/components/admin/forms';
 import { Badge, Button, EmptyState, ErrorNote, Field, Input, Panel, PanelHeader, Select, Skeleton, Table, Td, Th } from '@/components/ui/primitives';
 import { Dialog, DialogContent } from '@/components/ui/dialog';
@@ -15,7 +17,7 @@ import { useSession } from '@/lib/session';
 import { useAsync } from '@/lib/use-async';
 import { ageOf, clinicLocalToIso, cn, pick, todayIn } from '@/lib/utils';
 
-type Tab = 'overview' | 'visits' | 'rx' | 'labs' | 'us' | 'preg' | 'ivf';
+type Tab = 'overview' | 'visits' | 'rx' | 'labs' | 'us' | 'surg' | 'preg' | 'ivf';
 
 const Textarea = (p: React.TextareaHTMLAttributes<HTMLTextAreaElement>) => (
   <textarea {...p} className={cn('min-h-20 w-full rounded-md border border-line-strong bg-surface px-3 py-2 text-sm focus:border-secondary focus:outline-none', p.className)} />
@@ -121,6 +123,8 @@ export default function PatientChart({ params }: { params: Promise<{ id: string 
   const { api, can } = useSession();
   const chart = useAsync(() => api<Chart>(`/clinical/patients/${id}/chart`), [id]);
   const [tab, setTab] = useState<Tab>('overview');
+  const sl = useSurgeryLabels();
+  const ml = useMaritalLabels();
   const [dialog, setDialog] = useState<'history' | 'lab' | 'us' | null>(null);
   const [busy, setBusy] = useState(false);
   const write = can(P.CLINICAL_WRITE);
@@ -141,6 +145,11 @@ export default function PatientChart({ params }: { params: Promise<{ id: string 
         <div>
           <h1 className="text-lg font-semibold" dir="auto">{patient.fullName}</h1>
           <p className="mt-0.5 text-[13px] text-muted"><span dir="ltr">{patient.mrn}</span>{age !== null && ` · ${t.clinical.age} ${age}`}{history?.bloodGroup && ` · ${history.bloodGroup}`}{history?.gravida != null && ` · G${history.gravida} P${history.para ?? 0} A${history.abortions ?? 0}`}</p>
+          {patient.maritalStatus && (
+            <p className="mt-0.5 text-[13px] text-muted">
+              {ml[patient.maritalStatus]}{patient.husbandName && ` · ${ml.husband}: ${patient.husbandName}`}{patient.marriageDate && ` · ${ml.marriageDate}: ${fmt(patient.marriageDate)}`}
+            </p>
+          )}
           <div className="mt-2 flex flex-wrap gap-1.5">
             {history?.allergies.length ? history.allergies.map((a) => <Badge key={a} tone="danger"><AlertTriangle className="size-3" aria-hidden />{a}</Badge>) : <Badge>{t.clinical.noAllergies}</Badge>}
           </div>
@@ -153,7 +162,7 @@ export default function PatientChart({ params }: { params: Promise<{ id: string 
       </div>
 
       <div className="mb-4 flex gap-1 overflow-x-auto border-b border-line" role="tablist">
-        {([['overview', t.clinical.background], ['visits', t.clinical.visits], ['rx', t.clinical.prescriptions], ['labs', t.clinical.labs], ['us', t.clinical.ultrasound], ['preg', t.preg.tab], ['ivf', t.ivf.tab]] as [Tab, string][]).map(([k, label]) => (
+        {([['overview', t.clinical.background], ['visits', t.clinical.visits], ['rx', t.clinical.prescriptions], ['labs', t.clinical.labs], ['us', t.clinical.ultrasound], ['surg', sl.tab], ['preg', t.preg.tab], ['ivf', t.ivf.tab]] as [Tab, string][]).map(([k, label]) => (
           <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={cn('-mb-px whitespace-nowrap border-b-2 border-transparent px-3 py-2 text-sm text-muted', tab === k && 'border-primary font-medium text-ink')}>{label}</button>
         ))}
       </div>
@@ -241,6 +250,7 @@ export default function PatientChart({ params }: { params: Promise<{ id: string 
         </div>
       )}
 
+      {tab === 'surg' && <SurgeriesTab patientId={id} canWrite={write} />}
       {tab === 'preg' && <PregnancyTab patientId={id} canWrite={write} />}
       {tab === 'ivf' && <IvfTab patientId={id} />}
 

@@ -51,7 +51,7 @@ export class PublicController {
   private async clinic(t: Awaited<ReturnType<PublicController['resolve']>>): Promise<PublicClinic & { id: string }> {
     return this.db.withTenant(t.id, async (tx) => {
       const [branches, settings] = await Promise.all([
-        tx.branch.findMany({ where: { tenantId: t.id, isActive: true }, orderBy: { createdAt: 'asc' } }),
+        tx.branch.findMany({ where: { tenantId: t.id, isActive: true, isPublic: true }, orderBy: { createdAt: 'asc' } }),
         tx.tenantSettings.findUnique({ where: { tenantId: t.id } }),
       ]);
       return {
@@ -82,7 +82,7 @@ export class PublicController {
     return this.db.withTenant(t.id, async (tx) => {
       const docs = await tx.doctor.findMany({
         where: { tenantId: t.id, isBookable: true },
-        include: { services: { where: { service: { isActive: true, isPublic: true } } }, schedules: { select: { branchId: true } } },
+        include: { services: { where: { service: { isActive: true, isPublic: true } } }, schedules: { where: { branch: { isActive: true, isPublic: true } }, select: { branchId: true } } },
         orderBy: { createdAt: 'asc' },
       });
       return docs.map((d) => ({
@@ -111,6 +111,7 @@ export class PublicController {
     return this.db.withTenant(t.id, async (tx) => {
       const svc = await tx.service.findFirst({ where: { tenantId: t.id, id: q.serviceId, isPublic: true } });
       if (!svc) throw NotFound('Service');
+      if (!(await tx.branch.findFirst({ where: { tenantId: t.id, id: q.branchId, isActive: true, isPublic: true }, select: { id: true } }))) throw NotFound('Branch');
       return this.availability.slots(tx, { tenantId: t.id, ...q });
     });
   }
@@ -128,6 +129,8 @@ export class PublicController {
     const t = await this.resolve({ slug });
     const enabled = await this.db.withTenant(t.id, (tx) => tx.tenantSettings.findUnique({ where: { tenantId: t.id } }));
     if (!enabled?.publicBookingRequests) throw new AppError('BOOKING_REQUESTS_DISABLED', 'Online booking requests are not enabled for this clinic', 403);
+    const publicBranch = await this.db.withTenant(t.id, (tx) => tx.branch.findFirst({ where: { tenantId: t.id, id: b.branchId, isActive: true, isPublic: true }, select: { id: true } }));
+    if (!publicBranch) throw NotFound('Branch');
     if (b.website) return { reference: 'BK-' + 'X'.repeat(6), status: 'BOOKED' }; // silently drop bots
     await this.limit(`bookreq:ip:${t.id}:${ip}`, 10, 3600);
     await this.limit(`bookreq:phone:${t.id}:${b.phone}`, 3, 86400);

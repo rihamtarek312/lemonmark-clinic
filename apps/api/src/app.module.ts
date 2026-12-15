@@ -37,6 +37,7 @@ import { PregnancyController } from './specialty/pregnancy.controller';
 import { IvfController } from './specialty/ivf.controller';
 import { FinanceController } from './finance/finance.controller';
 import { CrmController } from './crm/crm.controller';
+import { SurgeriesController } from './clinical/surgeries.controller';
 
 @ApiTags('health')
 @Controller('health')
@@ -69,7 +70,7 @@ const redisUrl = new URL(env().REDIS_URL);
   ],
   controllers: [
     HealthController, AuthController, PlatformController, PlatformAdminController, ClinicController, ClinicAdminController, PublicController,
-    AppointmentsController, PatientsController, PatientPortalController, QueueController, ClinicalController, PregnancyController, IvfController, FinanceController, CrmController,
+    AppointmentsController, PatientsController, PatientPortalController, QueueController, ClinicalController, PregnancyController, IvfController, FinanceController, CrmController, SurgeriesController,
   ],
   providers: [
     TokensService, TenantAccessService, OtpService, MfaService, AvailabilityService, AppointmentsService,

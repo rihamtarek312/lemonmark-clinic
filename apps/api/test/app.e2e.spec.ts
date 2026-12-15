@@ -669,3 +669,55 @@ describe('Website booking requests (no SMS)', () => {
     expect(list.body.items?.[0]?.phone ?? list.body[0]?.phone).toBe('+218912345678');
   });
 });
+
+describe('Marital details and surgeries', () => {
+  it('stores husband details only for married patients, and keeps surgery notes away from reception', async () => {
+    const rec = auth(A.receptionToken, A.tenantId);
+    const p = await api(app).post('/v1/patients').set(rec).send({ fullName: 'Married Patient', phone: '01077700011', maritalStatus: 'MARRIED', husbandName: 'Husband Name', marriageDate: '2020-05-01' });
+    expect(p.status).toBe(201);
+    expect(p.body.husbandName).toBe('Husband Name');
+    expect(p.body.marriageDate.slice(0, 10)).toBe('2020-05-01');
+    const single = await api(app).patch(`/v1/patients/${p.body.id}`).set(rec).send({ maritalStatus: 'SINGLE', husbandName: 'ignored' });
+    expect(single.body.husbandName).toBeNull();
+    expect(single.body.marriageDate).toBeNull();
+    // Another clinic cannot edit it.
+    expect((await api(app).patch(`/v1/patients/${p.body.id}`).set(auth(B.ownerToken, B.tenantId)).send({ fullName: 'x y' })).status).toBe(404);
+
+    const email = `surgeon@${A.slug}.test`;
+    const h = auth(A.ownerToken, A.tenantId);
+    await api(app).post('/v1/clinic/staff').set(h).send({ email, fullName: 'Surgeon', roleKey: 'DOCTOR', temporaryPassword: PASSWORD });
+    const dr = auth((await login(app, email)).accessToken, A.tenantId);
+    const when = DateTime.now().setZone('Africa/Cairo').plus({ days: 3 }).set({ hour: 10, minute: 0 }).toISO();
+    const s = await api(app).post(`/v1/surgeries/patients/${p.body.id}`).set(dr).send({ doctorId: A.doctorId, procedure: 'Laparoscopic cystectomy', facility: 'Hospital X', scheduledAt: when, anesthesia: 'GENERAL', indication: 'Ovarian cyst', preOpNotes: 'Fasting 8h' });
+    expect(s.status).toBe(201);
+    expect(s.body.status).toBe('SCHEDULED');
+    expect((await api(app).post(`/v1/surgeries/patients/${p.body.id}`).set(rec).send({ procedure: 'x y' })).status).toBe(403);
+    expect((await api(app).patch(`/v1/surgeries/${s.body.id}`).set(dr).send({ status: 'DONE' })).body.error.code).toBe('OPERATIVE_NOTES_REQUIRED');
+    expect((await api(app).patch(`/v1/surgeries/${s.body.id}`).set(dr).send({ status: 'DONE', operativeNotes: 'Uneventful' })).body.status).toBe('DONE');
+
+    const from = DateTime.now().setZone('Africa/Cairo').toISODate();
+    const to = DateTime.now().setZone('Africa/Cairo').plus({ days: 7 }).toISODate();
+    const list = await api(app).get('/v1/surgeries/schedule').set(rec).query({ from, to });
+    const row = list.body.find((x: any) => x.id === s.body.id);
+    expect(row.procedure).toBe('Laparoscopic cystectomy');
+    expect(JSON.stringify(list.body)).not.toMatch(/Fasting|Uneventful|Ovarian cyst/);
+    expect((await api(app).get(`/v1/surgeries/patients/${p.body.id}`).set(rec)).status).toBe(403);
+    expect((await api(app).get(`/v1/surgeries/patients/${p.body.id}`).set(auth(A.marketingToken, A.tenantId))).status).toBe(403);
+  });
+});
+
+describe('Staff-only branches', () => {
+  it('hides a non-public branch from the website and patient booking, but reception can still book it', async () => {
+    const h = auth(A.ownerToken, A.tenantId);
+    const br = await api(app).post('/v1/clinic/branches').set(h).send({ nameEn: 'Online', nameAr: 'أونلاين', isPublic: false });
+    expect(br.status).toBe(201);
+    await api(app).put(`/v1/clinic/doctors/${A.doctorId}/schedule`).set(h).send({ branchId: br.body.id, weekly: [1, 2, 3, 4, 5, 6, 7].map((weekday) => ({ weekday, startTime: '00:00', endTime: '23:45' })) });
+    const pub = await api(app).get(`/v1/public/clinics/${A.slug}`);
+    expect(pub.body.branches.map((b: any) => b.id)).not.toContain(br.body.id);
+    const docs = await api(app).get(`/v1/public/clinics/${A.slug}/doctors`);
+    expect(docs.body.flatMap((d: any) => d.branchIds)).not.toContain(br.body.id);
+    expect((await api(app).get(`/v1/public/clinics/${A.slug}/availability`).query({ branchId: br.body.id, doctorId: A.doctorId, serviceId: A.serviceId, date: tomorrow() })).status).toBe(404);
+    const staffSlots = await api(app).get('/v1/appointments/slots').set(auth(A.receptionToken, A.tenantId)).query({ branchId: br.body.id, doctorId: A.doctorId, serviceId: A.serviceId, date: tomorrow() });
+    expect(staffSlots.body.slots.length).toBeGreaterThan(0);
+  });
+});

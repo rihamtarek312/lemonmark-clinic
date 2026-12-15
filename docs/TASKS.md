@@ -42,7 +42,8 @@
 
 ## Go-live: Dr. Omar Abouali (4 branches)
 - [x] Website booking without SMS (clinic setting): patient leaves name + phone, slot is held as unconfirmed, reception confirms by phone; honeypot + rate limits; international numbers (e.g. Libya +218)
-- [ ] Branch details (address, phone, map link) and the doctor's weekly schedule per branch
+- [x] Clinic created from prisma/clinics/dromaraboali.json on first production deploy: 3 public branches with the doctor's hours, staff-only Online branch (booked by phone), Libya branch inactive
+- [x] Patient marital status, husband's name and marriage date; surgeries (operations) with operating list for the front desk
 - [ ] Services and prices per branch; decision on currency for the Libya branch (system currently has one currency per clinic)
 - [ ] Per-branch time zone if a branch runs on a different clock from Egypt (Libya does not use summer time; Egypt does)
 - [ ] Railway account (owner: clinic or LemonMark), payment method, production database with daily backups
