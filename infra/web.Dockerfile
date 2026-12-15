@@ -13,4 +13,5 @@ ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1
 COPY --from=build /repo /repo
 USER node
 EXPOSE 3000
-CMD ["pnpm", "--filter", "@lm/web", "start"]
+WORKDIR /repo/apps/web
+CMD ["node", "/repo/node_modules/next/dist/bin/next", "start", "-p", "3000"]
