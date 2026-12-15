@@ -8,7 +8,7 @@ import { ApiZodBody, ZBody, zDate } from '../common/zod';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { AppError, Conflict, NotFound } from '../common/errors';
-import { dateOnly, fromDateOnly } from '../common/time';
+import { dateOnly, fromDateOnly, localDate } from '../common/time';
 import { requireModule, userIdOf } from './modules';
 
 const txt = (max = 4000) => z.string().trim().max(max).nullable().optional();
@@ -40,7 +40,7 @@ const DeliveryIn = z.object({
  * Gestational age from a clinician-confirmed EDD (EDD − 280 days = day 0). Informational only;
  * must be validated clinically before production use.
  */
-export function gestationalAge(edd: Date | null, on: Date = new Date()) {
+export function gestationalAge(edd: Date | null, on: Date = dateOnly(localDate('Africa/Cairo'))) {
   if (!edd) return null;
   const start = DateTime.fromJSDate(edd, { zone: 'utc' }).minus({ days: 280 });
   const days = Math.floor(DateTime.fromJSDate(on, { zone: 'utc' }).startOf('day').diff(start.startOf('day'), 'days').days);
