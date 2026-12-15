@@ -1,0 +1,18 @@
+# Demo environment for GitHub Codespaces. Synthetic data only — never real patients.
+services:
+  app:
+    image: mcr.microsoft.com/devcontainers/javascript-node:1-22-bookworm
+    volumes: ["../..:/workspaces:cached"]
+    command: sleep infinity
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment: { POSTGRES_DB: lm_clinic, POSTGRES_PASSWORD: postgres_dev }
+    volumes:
+      - demo-pg:/var/lib/postgresql/data
+      - ../infra/db/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+  redis:
+    image: redis:7
+    restart: unless-stopped
+volumes:
+  demo-pg:

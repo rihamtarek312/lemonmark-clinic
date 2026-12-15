@@ -19,6 +19,8 @@ const schema = z.object({
   MFA_ENCRYPTION_KEY: z.string().refine((v) => Buffer.from(v, 'base64').length === 32, 'MFA_ENCRYPTION_KEY must be 32 bytes, base64'),
   /** Require TOTP for privileged staff. Defaults to on in production. */
   MFA_ENFORCED: z.enum(['true', 'false']).optional(),
+  /** Synthetic-data demo only: every phone code is this fixed 6-digit value. Refused in production. */
+  DEMO_FIXED_OTP: z.string().regex(/^\d{6}$/).optional(),
 });
 
 export type Env = z.infer<typeof schema>;
@@ -37,6 +39,9 @@ export function env(): Env {
   }
   if (parsed.data.NODE_ENV === 'production' && parsed.data.MFA_ENFORCED === 'false') {
     throw new Error('MFA_ENFORCED=false is not allowed in production');
+  }
+  if (parsed.data.NODE_ENV === 'production' && parsed.data.DEMO_FIXED_OTP) {
+    throw new Error('DEMO_FIXED_OTP is not allowed in production');
   }
   cached = parsed.data;
   return cached;

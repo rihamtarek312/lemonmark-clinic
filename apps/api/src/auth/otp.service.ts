@@ -34,7 +34,7 @@ export class OtpService {
     if ((await this.bump(`otp:rate:ip:${ip}`, 3600)) > MAX_SENDS_PER_IP_PER_HOUR)
       throw new AppError('RATE_LIMITED', 'Too many codes requested', 429);
 
-    const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
+    const code = env().DEMO_FIXED_OTP ?? String(randomInt(0, 1_000_000)).padStart(6, '0');
     await this.redis
       .multi()
       .set(`otp:code:${phone}`, this.hash(phone, code).toString('hex'), 'EX', OTP_TTL_SECONDS)

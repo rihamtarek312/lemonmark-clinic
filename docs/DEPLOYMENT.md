@@ -46,3 +46,6 @@ The web screens for these admin tasks are the next sprint (see IMPLEMENTATION_PL
 
 ## Backups (to implement before go-live)
 Nightly encrypted logical backups plus managed point-in-time recovery, and a quarterly restore drill into a staging environment. Record the RTO and RPO in PRODUCTION_READINESS.md.
+
+## Online demo (GitHub Codespaces, synthetic data only)
+Open the repository on GitHub → **Code → Codespaces → Create codespace on main**. The `.devcontainer` starts PostgreSQL and Redis, installs, migrates, seeds synthetic data and starts the API and web app (first start ≈ 5–8 minutes). Ports 3000/4000 are made public so the demo opens on a phone; the phone code in the demo is always `123456` (`DEMO_FIXED_OTP`, refused in production). Stop the codespace when not in use; never enter real patient data.
