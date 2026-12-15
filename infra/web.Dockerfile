@@ -10,7 +10,7 @@ RUN pnpm install --frozen-lockfile && pnpm --filter @lm/shared build && pnpm --f
 FROM node:22-bookworm-slim
 WORKDIR /repo
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1
-COPY --from=build /repo /repo
+COPY --from=build --chown=node:node /repo /repo
 USER node
 EXPOSE 3000
 WORKDIR /repo/apps/web
