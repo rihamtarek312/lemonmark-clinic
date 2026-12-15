@@ -71,7 +71,7 @@ export default function Book() {
           <T weight="medium" size={13}>{t.booking.service}</T>
           {services.map((s) => (
             <Choice key={s.id} selected={serviceId === s.id} onPress={() => setServiceId(s.id)} title={pick(s.name)}
-              sub={`${fmtNum(s.durationMinutes, locale)} ${t.common.minutes}`} right={Number(s.priceEgp) > 0 ? fmtMoney(s.priceEgp, locale) : undefined} />
+              sub={`${fmtNum(s.durationMinutes, locale)} ${t.common.minutes}`} right={s.priceEgp !== null && Number(s.priceEgp) > 0 ? fmtMoney(s.priceEgp, locale) : undefined} />
           ))}
           <Button title={t.common.next} disabled={!service} onPress={() => setStep('time')} />
         </>

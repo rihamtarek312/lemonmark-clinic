@@ -29,7 +29,8 @@ export interface PublicService {
   id: string;
   name: BilingualText;
   durationMinutes: number;
-  priceEgp: string;
+  /** null when the clinic hides prices online. */
+  priceEgp: string | null;
 }
 
 export interface Slot {

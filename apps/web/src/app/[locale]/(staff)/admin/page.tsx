@@ -25,6 +25,7 @@ export default function ClinicSettingsPage() {
       cancellationNoticeHours: String(st?.cancellationNoticeHours ?? 12), slotIntervalMinutes: String(st?.slotIntervalMinutes ?? 15),
       queueNotifyAhead: String(st?.queueNotifyAhead ?? 2),
       publicBookingRequests: st?.publicBookingRequests ? '1' : '',
+      showPricesOnline: st?.showPricesOnline === false ? '' : '1',
     });
   }, [catalog]);
 
@@ -45,6 +46,7 @@ export default function ClinicSettingsPage() {
               bookingWindowDays: num('bookingWindowDays'), minBookingNoticeMinutes: num('minBookingNoticeMinutes'),
               cancellationNoticeHours: num('cancellationNoticeHours'), slotIntervalMinutes: num('slotIntervalMinutes'), queueNotifyAhead: num('queueNotifyAhead'),
               publicBookingRequests: f.publicBookingRequests === '1',
+              showPricesOnline: f.showPricesOnline === '1',
             } }))) await reloadCatalog();
           }}
         >
@@ -80,6 +82,13 @@ export default function ClinicSettingsPage() {
                   onChange={(v) => setF({ ...f, publicBookingRequests: v ? '1' : '' })}
                   label={locale === 'ar' ? 'الحجز من الموقع بدون كود SMS (الاستقبال يأكد الحجز بالتليفون)' : 'Website booking without SMS code (reception confirms by phone)'}
                 />
+                <div className="mt-3">
+                  <Toggle
+                    checked={f.showPricesOnline === '1'}
+                    onChange={(v) => setF({ ...f, showPricesOnline: v ? '1' : '' })}
+                    label={locale === 'ar' ? 'إظهار الأسعار في الموقع والأبلكيشن' : 'Show prices on the website and app'}
+                  />
+                </div>
               </div>
             </div>
           </Panel>

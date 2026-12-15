@@ -97,10 +97,12 @@ export class PublicController {
   @Get(':slug/services')
   async services(@Param('slug') slug: string): Promise<PublicService[]> {
     const t = await this.resolve({ slug });
-    const rows = await this.db.withTenant(t.id, (tx) =>
+    const [rows, settings] = await this.db.withTenant(t.id, (tx) => Promise.all([
       tx.service.findMany({ where: { tenantId: t.id, isActive: true, isPublic: true }, orderBy: { createdAt: 'asc' } }),
-    );
-    return rows.map((s) => ({ id: s.id, name: { ar: s.nameAr, en: s.nameEn }, durationMinutes: s.durationMinutes, priceEgp: s.priceEgp.toFixed(2) }));
+      tx.tenantSettings.findUnique({ where: { tenantId: t.id } }),
+    ]));
+    const show = settings?.showPricesOnline ?? true;
+    return rows.map((s) => ({ id: s.id, name: { ar: s.nameAr, en: s.nameEn }, durationMinutes: s.durationMinutes, priceEgp: show ? s.priceEgp.toFixed(2) : null }));
   }
 
   @Public()

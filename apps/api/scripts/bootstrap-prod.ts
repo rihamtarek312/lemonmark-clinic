@@ -85,7 +85,7 @@ async function createClinic(db: PrismaClient, c: any, ownerUserId: string) {
     await tx.$executeRawUnsafe(`SELECT set_config('app.rls_bypass', 'on', true)`);
     const plan = await tx.subscriptionPlan.findUniqueOrThrow({ where: { code: c.planCode } });
     const tenant = await tx.tenant.create({ data: { slug: c.slug, clinicCode: Array.from(randomBytes(6), (b) => CODE[b % CODE.length]).join(''), nameAr: c.nameAr, nameEn: c.nameEn, timezone: c.timezone, status: 'ACTIVE' } });
-    await tx.tenantSettings.create({ data: { tenantId: tenant.id, publicBookingRequests: !!c.publicBookingRequests } });
+    await tx.tenantSettings.create({ data: { tenantId: tenant.id, publicBookingRequests: !!c.publicBookingRequests, showPricesOnline: c.showPricesOnline ?? true } });
     const now = new Date();
     await tx.subscription.create({ data: { tenantId: tenant.id, planId: plan.id, status: 'ACTIVE', startsAt: now, endsAt: new Date(now.getTime() + 365 * 86400000) } });
     await tx.featureFlag.createMany({ data: plan.modules.map((key) => ({ tenantId: tenant.id, key })) });
@@ -109,6 +109,11 @@ async function ensureServices(db: PrismaClient, c: any) {
     await tx.$executeRawUnsafe(`SELECT set_config('app.rls_bypass', 'on', true)`);
     const tenant = await tx.tenant.findUniqueOrThrow({ where: { slug: c.slug } });
     const doctors = await tx.doctor.findMany({ where: { tenantId: tenant.id }, select: { id: true } });
+    const firstTime = (await tx.service.count({ where: { tenantId: tenant.id } })) === 0;
+    // Initial online-price setting is applied once, with the first services; later it is managed in the app.
+    if (firstTime && c.showPricesOnline !== undefined) {
+      await tx.tenantSettings.update({ where: { tenantId: tenant.id }, data: { showPricesOnline: c.showPricesOnline } });
+    }
     for (const s of c.services) {
       if (await tx.service.findFirst({ where: { tenantId: tenant.id, nameAr: s.nameAr } })) continue;
       const svc = await tx.service.create({ data: { tenantId: tenant.id, nameAr: s.nameAr, nameEn: s.nameEn, durationMinutes: s.durationMinutes, priceEgp: s.priceEgp, isPublic: s.isPublic ?? true } });

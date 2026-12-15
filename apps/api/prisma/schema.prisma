@@ -93,6 +93,8 @@ model TenantSettings {
   slotIntervalMinutes      Int      @default(15)
   /// Website booking without SMS: the patient leaves name + phone, reception confirms by phone.
   publicBookingRequests    Boolean  @default(false)
+  /// false = prices are hidden on the website and patient app (settled at the clinic).
+  showPricesOnline         Boolean  @default(true)
   updatedAt                DateTime @updatedAt @db.Timestamptz(3)
   tenant                   Tenant   @relation(fields: [tenantId], references: [id], onDelete: Restrict)
 }

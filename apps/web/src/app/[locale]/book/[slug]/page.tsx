@@ -182,7 +182,7 @@ export default function BookingPage({ params }: { params: Promise<{ slug: string
                             <span className="text-xs text-muted"><span className="tabular">{fmtNumber(s.durationMinutes, locale)}</span> {t.common.minutes}</span>
                           </span>
                         </span>
-                        <span className="tabular text-sm">{Number(s.priceEgp) > 0 ? fmtMoney(s.priceEgp, locale) : '—'}</span>
+                        {s.priceEgp !== null && <span className="tabular text-sm">{Number(s.priceEgp) > 0 ? fmtMoney(s.priceEgp, locale) : '—'}</span>}
                       </label>
                     ))}
                   </div>
@@ -238,7 +238,7 @@ export default function BookingPage({ params }: { params: Promise<{ slug: string
                 <div className="flex justify-between gap-4 px-4 py-3"><dt className="text-muted">{t.booking.service}</dt><dd className="text-end">{pick(service.name, locale)}</dd></div>
                 <div className="flex justify-between gap-4 px-4 py-3"><dt className="text-muted">{t.booking.date}</dt><dd>{fmtDate(date, locale)}</dd></div>
                 <div className="flex justify-between gap-4 px-4 py-3"><dt className="text-muted">{t.booking.slot}</dt><dd className="tabular">{fmtTime(slot.startAt, locale)}</dd></div>
-                <div className="flex justify-between gap-4 px-4 py-3"><dt className="text-muted">{t.booking.price}</dt><dd className="tabular">{fmtMoney(service.priceEgp, locale)}</dd></div>
+                {service.priceEgp !== null && <div className="flex justify-between gap-4 px-4 py-3"><dt className="text-muted">{t.booking.price}</dt><dd className="tabular">{fmtMoney(service.priceEgp, locale)}</dd></div>}
               </dl>
               <fieldset>
                 <legend className="mb-2 text-[13px] font-medium">{t.booking.payment}</legend>
@@ -264,7 +264,7 @@ export default function BookingPage({ params }: { params: Promise<{ slug: string
                 <div className="flex justify-between gap-4 px-4 py-3"><dt className="text-muted">{t.booking.doctor}</dt><dd className="text-end">{pick(doctor?.name, locale)}</dd></div>
                 <div className="flex justify-between gap-4 px-4 py-3"><dt className="text-muted">{t.booking.service}</dt><dd className="text-end">{pick(service.name, locale)}</dd></div>
                 <div className="flex justify-between gap-4 px-4 py-3"><dt className="text-muted">{t.booking.date}</dt><dd>{fmtDate(date, locale)} · <span className="tabular">{fmtTime(slot.startAt, locale)}</span></dd></div>
-                <div className="flex justify-between gap-4 px-4 py-3"><dt className="text-muted">{t.booking.price}</dt><dd className="tabular">{fmtMoney(service.priceEgp, locale)}</dd></div>
+                {service.priceEgp !== null && <div className="flex justify-between gap-4 px-4 py-3"><dt className="text-muted">{t.booking.price}</dt><dd className="tabular">{fmtMoney(service.priceEgp, locale)}</dd></div>}
               </dl>
               <Field label={t.booking.fullName} htmlFor="rname"><Input id="rname" required minLength={3} autoComplete="name" value={fullName} onChange={(e) => setFullName(e.target.value)} /></Field>
               <Field label={t.auth.phone} htmlFor="rphone" hint={locale === 'ar' ? 'مصر: 01xxxxxxxxx — من خارج مصر: ابدئي بـ + وكود الدولة' : 'Egypt: 01xxxxxxxxx — outside Egypt: start with + and country code'}>
