@@ -1,5 +1,12 @@
 import { createCipheriv, createDecipheriv, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import { env } from '../config/env';
+
+function mfaKey(): Buffer {
+  const raw = env().MFA_ENCRYPTION_KEY;
+  const b = Buffer.from(raw, 'base64');
+  return b.length === 32 ? b : createHash('sha256').update(raw, 'utf8').digest();
+}
 
 /** RFC 6238 TOTP (SHA-1, 30 s, 6 digits) — compatible with Google Authenticator, Microsoft Authenticator, 1Password. */
 const B32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
@@ -65,7 +72,7 @@ export const otpauthUri = (secret: string, account: string, issuer = 'LemonMark 
 
 /** AES-256-GCM encryption of the TOTP secret at rest. Format: v1.<iv>.<tag>.<ciphertext> (base64url). */
 export function sealSecret(plain: string): string {
-  const key = Buffer.from(env().MFA_ENCRYPTION_KEY, 'base64');
+  const key = mfaKey();
   const iv = randomBytes(12);
   const c = createCipheriv('aes-256-gcm', key, iv);
   const ct = Buffer.concat([c.update(plain, 'utf8'), c.final()]);
@@ -75,7 +82,7 @@ export function sealSecret(plain: string): string {
 export function openSecret(sealed: string): string {
   const [v, iv, tag, ct] = sealed.split('.');
   if (v !== 'v1') throw new Error('unknown secret format');
-  const key = Buffer.from(env().MFA_ENCRYPTION_KEY, 'base64');
+  const key = mfaKey();
   const d = createDecipheriv('aes-256-gcm', key, Buffer.from(iv, 'base64url'));
   d.setAuthTag(Buffer.from(tag, 'base64url'));
   return Buffer.concat([d.update(Buffer.from(ct, 'base64url')), d.final()]).toString('utf8');

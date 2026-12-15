@@ -16,7 +16,8 @@ const schema = z.object({
   WHATSAPP_ACCESS_TOKEN: z.string().optional(),
   ENABLE_SWAGGER: z.coerce.boolean().default(true),
   /** 32-byte key (base64) used to encrypt TOTP secrets at rest. */
-  MFA_ENCRYPTION_KEY: z.string().refine((v) => Buffer.from(v, 'base64').length === 32, 'MFA_ENCRYPTION_KEY must be 32 bytes, base64'),
+  /** 32 bytes as base64, or a random passphrase of at least 32 characters (hashed to 32 bytes). */
+  MFA_ENCRYPTION_KEY: z.string().refine((v) => Buffer.from(v, 'base64').length === 32 || v.length >= 32, 'MFA_ENCRYPTION_KEY must be 32 bytes base64 or a passphrase of 32+ characters'),
   /** Require TOTP for privileged staff. Defaults to on in production. */
   MFA_ENFORCED: z.enum(['true', 'false']).optional(),
   /** Synthetic-data demo only: every phone code is this fixed 6-digit value. Refused in production. */

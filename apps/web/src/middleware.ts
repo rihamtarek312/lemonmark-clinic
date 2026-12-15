@@ -6,7 +6,9 @@ export function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;
   if (LOCALES.some((l) => pathname === `/${l}` || pathname.startsWith(`/${l}/`))) return;
   const preferred = req.headers.get('accept-language')?.toLowerCase().startsWith('en') ? 'en' : 'ar';
-  return NextResponse.redirect(new URL(`/${preferred}${pathname === '/' ? '/reception' : pathname}`, req.url));
+  // On a clinic's own domain the home page is its booking page; staff sign in at /ar/login.
+  const home = process.env.NEXT_PUBLIC_DEFAULT_CLINIC_SLUG ? `/book/${process.env.NEXT_PUBLIC_DEFAULT_CLINIC_SLUG}` : '/reception';
+  return NextResponse.redirect(new URL(`/${preferred}${pathname === '/' ? home : pathname}`, req.url));
 }
 
 export const config = { matcher: ['/((?!api|_next|favicon.ico|.*\\..*).*)'] };
