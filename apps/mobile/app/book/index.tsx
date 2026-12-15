@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { router } from 'expo-router';
 import type { AppointmentView, PublicClinic, PublicDoctor, PublicService, Slot } from '@lm/shared';
@@ -40,13 +40,18 @@ export default function Book() {
   const [slot, setSlot] = useState<Slot | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  const days = useMemo(() => Array.from({ length: 14 }, (_, i) => addDays(todayIn(), i)), []);
 
   const branchId = info.data?.c.branches[0]?.id ?? '';
   const doctors = info.data?.d ?? [];
   const d = doctorId || doctors[0]?.id || '';
   const doctor = doctors.find((x) => x.id === d);
   const services = (info.data?.s ?? []).filter((s) => doctor?.serviceIds.includes(s.id));
+  const days = useMemo(() => {
+    const wd = new Set((doctor?.workdays ?? []).filter((w) => w.branchId === branchId).map((w) => w.weekday));
+    const iso = (x: string) => { const g = new Date(`${x}T12:00:00Z`).getUTCDay(); return g === 0 ? 7 : g; };
+    return Array.from({ length: 30 }, (_, i) => addDays(todayIn(), i)).filter((x) => wd.has(iso(x))).slice(0, 12);
+  }, [doctor, branchId]);
+  useEffect(() => { if (days.length && !days.includes(date)) setDate(days[0]); }, [days, date]);
   const service = services.find((s) => s.id === serviceId);
 
   const slots = useLoad(

@@ -23,6 +23,8 @@ export interface PublicDoctor {
   bio: BilingualText | null;
   branchIds: string[];
   serviceIds: string[];
+  /** ISO weekdays (1 = Monday … 7 = Sunday) the doctor works at each public branch. */
+  workdays: { branchId: string; weekday: number }[];
 }
 
 export interface PublicService {

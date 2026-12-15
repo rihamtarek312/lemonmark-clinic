@@ -1,5 +1,5 @@
 'use client';
-import { use, useMemo, useState } from 'react';
+import { use, useEffect, useMemo, useState } from 'react';
 import { CheckCircle2, ChevronLeft } from 'lucide-react';
 import type { AppointmentView, PublicClinic, PublicDoctor, PublicService, Slot } from '@lm/shared';
 import { DateStrip, SlotGrid } from '@/components/booking/slot-grid';
@@ -34,13 +34,19 @@ export default function BookingPage({ params }: { params: Promise<{ slug: string
   const [result, setResult] = useState<AppointmentView | null>(null);
   const [requested, setRequested] = useState<{ reference: string; startAt: string } | null>(null);
   const [hp, setHp] = useState('');
-  const days = useMemo(() => Array.from({ length: 14 }, (_, i) => addDays(todayIn(), i)), []);
 
   const b = branchId || clinic.data?.branches[0]?.id || '';
   const doctorList = (doctors.data ?? []).filter((d) => d.branchIds.includes(b));
   const d = doctorId || doctorList[0]?.id || '';
   const doctor = doctorList.find((x) => x.id === d);
   const serviceList = (services.data ?? []).filter((s) => doctor?.serviceIds.includes(s.id));
+  // Only the days this doctor is at this branch (next 30 days, up to 12 days shown).
+  const days = useMemo(() => {
+    const wd = new Set((doctor?.workdays ?? []).filter((w) => w.branchId === b).map((w) => w.weekday));
+    const iso = (x: string) => { const g = new Date(`${x}T12:00:00Z`).getUTCDay(); return g === 0 ? 7 : g; };
+    return Array.from({ length: 30 }, (_, i) => addDays(todayIn(), i)).filter((x) => wd.has(iso(x))).slice(0, 12);
+  }, [doctor, b]);
+  useEffect(() => { if (days.length && !days.includes(date)) setDate(days[0]); }, [days, date]);
   const service = serviceList.find((s) => s.id === serviceId);
 
   const slots = useAsync(

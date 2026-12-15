@@ -82,13 +82,14 @@ export class PublicController {
     return this.db.withTenant(t.id, async (tx) => {
       const docs = await tx.doctor.findMany({
         where: { tenantId: t.id, isBookable: true },
-        include: { services: { where: { service: { isActive: true, isPublic: true } } }, schedules: { where: { branch: { isActive: true, isPublic: true } }, select: { branchId: true } } },
+        include: { services: { where: { service: { isActive: true, isPublic: true } } }, schedules: { where: { branch: { isActive: true, isPublic: true } }, select: { branchId: true, weekday: true } } },
         orderBy: { createdAt: 'asc' },
       });
       return docs.map((d) => ({
         id: d.id, name: { ar: d.nameAr, en: d.nameEn }, title: { ar: d.titleAr, en: d.titleEn },
         bio: d.bioAr || d.bioEn ? { ar: d.bioAr ?? '', en: d.bioEn ?? '' } : null,
         branchIds: [...new Set(d.schedules.map((s) => s.branchId))], serviceIds: d.services.map((s) => s.serviceId),
+        workdays: [...new Map(d.schedules.map((s) => [`${s.branchId}:${s.weekday}`, { branchId: s.branchId, weekday: s.weekday }])).values()],
       }));
     });
   }
