@@ -196,7 +196,7 @@ export class AuthController {
             where: { isActive: true, tenant: { status: { not: 'ARCHIVED' } } },
             select: {
               tenantId: true, branchIds: true,
-              tenant: { select: { slug: true, nameAr: true, nameEn: true, brandPrimary: true, brandSecondary: true, publicBackground: true, setupCompletedAt: true } },
+              tenant: { select: { slug: true, nameAr: true, nameEn: true, brandPrimary: true, brandSecondary: true, publicBackground: true, setupCompletedAt: true, status: true } },
               role: { select: { key: true, nameAr: true, nameEn: true, permissions: true } },
               doctor: { select: { id: true } },
             },
@@ -205,7 +205,8 @@ export class AuthController {
       });
       return {
         id: u.id, email: u.email, fullName: u.fullName, platformRole: u.platformRole, mfaEnabled: u.mfaEnabled,
-        memberships: u.memberships.map((m) => ({
+        // Active clinics first, so the dashboard opens on one that is running (a suspended one stays reachable from the clinic switcher).
+        memberships: [...u.memberships].sort((x, y) => Number(x.tenant.status !== 'ACTIVE') - Number(y.tenant.status !== 'ACTIVE')).map((m) => ({
           tenantId: m.tenantId,
           tenant: { slug: m.tenant.slug, name: { ar: m.tenant.nameAr, en: m.tenant.nameEn }, brandPrimary: m.tenant.brandPrimary, brandSecondary: m.tenant.brandSecondary, background: m.tenant.publicBackground, setupCompleted: !!m.tenant.setupCompletedAt },
           role: { key: m.role.key, name: { ar: m.role.nameAr, en: m.role.nameEn } },
