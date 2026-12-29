@@ -1,7 +1,7 @@
 'use client';
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, Clock3, Droplets, MapPin, MessageCircle, Phone, Plus, Syringe, Waves, Zap } from 'lucide-react';
+import { ArrowLeft, Bell, Check, Clock3, Droplets, MapPin, MessageCircle, Phone, Plus, Syringe, Waves, Zap } from 'lucide-react';
 import type { PublicClinic, PublicDoctor, PublicService } from '@lm/shared';
 import { SITES } from '@/content/sites';
 import type { lava as LavaSite } from '@/content/sites/lava';
@@ -9,7 +9,7 @@ import { apiFetch } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { useAsync } from '@/lib/use-async';
 import { cn, pick } from '@/lib/utils';
-import { Photo, Reveal } from './reveal';
+import { CountUp, Photo, Reveal } from './reveal';
 import { SiteFooter, SiteHeader, siteStyle } from './site-shell';
 import { hourLabel } from './clinic-home';
 
@@ -41,7 +41,7 @@ export function AestheticHome({ slug }: { slug: string }) {
 
       {/* Hero */}
       <section className="relative">
-        <Photo src={s.photos.hero} alt={L(s.name)} empty="bg-[var(--site-ink)]" className="h-[78vh] min-h-[520px] w-full">
+        <Photo src={s.photos.hero} alt={L(s.name)} empty="bg-[var(--site-ink)]" imgClassName="site-kenburns" className="h-[78vh] min-h-[520px] w-full">
           <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/30 to-black/10" aria-hidden />
           <div className="relative mx-auto flex h-full max-w-6xl flex-col justify-end px-5 pb-36 text-white md:pb-40">
             <Reveal><p className="inline-flex rounded-full bg-white/15 px-4 py-1.5 text-[13px] backdrop-blur">{L(s.tagline)}</p></Reveal>
@@ -51,6 +51,39 @@ export function AestheticHome({ slug }: { slug: string }) {
         </Photo>
         <div className="relative z-10 mx-auto -mt-24 max-w-5xl px-5">
           <Reveal delay={350}><BookingBar slug={slug} branches={branches} categories={[...byCategory.keys()].filter(Boolean)} site={s} /></Reveal>
+        </div>
+      </section>
+
+      {/* Moving strip of services */}
+      <div className="mt-16 overflow-hidden border-y border-[var(--site-ink)]/10 py-5" aria-hidden>
+        <div className="site-marquee flex w-max gap-10 whitespace-nowrap text-2xl font-medium text-[var(--site-ink)]/80 md:text-3xl">
+          {[0, 1].map((k) => (services.data ?? []).map((x) => (
+            <span key={`${k}${x.id}`} className="flex items-center gap-10">{L(x.name)}<span className="size-2 rounded-full bg-[var(--site-gold)]" /></span>
+          )))}
+        </div>
+      </div>
+
+      {/* About */}
+      <section className="mx-auto grid max-w-6xl items-center gap-12 px-5 pt-24 md:grid-cols-2">
+        <div>
+          <Reveal><Eyebrow>{ar ? 'من نحن' : 'About us'}</Eyebrow></Reveal>
+          <Reveal delay={80}><h2 className="mt-4 text-3xl font-semibold leading-snug md:text-4xl">{L(s.about.title)}</h2></Reveal>
+          <Reveal delay={160}><p className="mt-5 text-[17px] leading-8 opacity-75">{L(s.about.text)}</p></Reveal>
+          <ul className="mt-8 grid gap-3 sm:grid-cols-2">
+            {s.about.pillars.map((p, i) => (
+              <Reveal as="li" key={p.en} delay={220 + i * 80} className="flex items-center gap-3 rounded-2xl bg-[var(--site-soft)] px-4 py-3 text-[15px]">
+                <Check className="size-4 shrink-0 text-[var(--site-ink)]" aria-hidden />{L(p)}
+              </Reveal>
+            ))}
+          </ul>
+        </div>
+        <div className="relative h-[460px]">
+          <Reveal className="absolute inset-y-0 end-0 w-[62%]"><Photo src={s.photos.clinic} alt={L(s.name)} className="size-full rounded-[40px]" /></Reveal>
+          <Reveal delay={200} className="absolute bottom-0 start-0 h-[62%] w-[52%]"><Photo src={s.photos.skin} alt={L(s.name)} className="size-full rounded-[40px] ring-8 ring-white" /></Reveal>
+          <Reveal delay={350} className="absolute start-[8%] top-6 rounded-3xl bg-white px-5 py-4 shadow-[0_20px_50px_-25px_rgba(0,0,0,.35)]">
+            <p className="text-3xl font-semibold text-[var(--site-ink)]"><CountUp to={3} /></p>
+            <p className="text-sm opacity-70">{ar ? 'فروع لخدمتك' : 'branches for you'}</p>
+          </Reveal>
         </div>
       </section>
 
@@ -82,25 +115,8 @@ export function AestheticHome({ slug }: { slug: string }) {
         </div>
       </section>
 
-      {/* All services, thin-line grid */}
-      <section className="mx-auto max-w-6xl px-5 pt-20">
-        <div className="grid border-t border-[var(--site-ink)]/10 md:grid-cols-2 lg:grid-cols-4">
-          {s.areas.map((a, i) => (
-            <Reveal key={a.key} delay={i * 90} className={cn('border-b border-[var(--site-ink)]/10 py-8 md:px-6', i % 4 !== 3 && 'lg:border-e', i % 2 === 0 && 'md:border-e lg:border-e')}>
-              <p className="text-sm font-semibold text-[var(--site-ink)]">{L(a.title)}</p>
-              <ul className="mt-4 space-y-2.5 text-[15px]">
-                {(byCategory.get(a.key) ?? []).map((x) => (
-                  <li key={x.id}>
-                    <Link href={`/${locale}/book/${slug}?category=${encodeURIComponent(a.key)}&service=${x.id}`} className="group inline-flex items-center gap-2 hover:text-[var(--site-ink)] hover:font-medium">
-                      <span className="h-px w-3 bg-current opacity-40 transition-all duration-300 group-hover:w-5 group-hover:opacity-100" aria-hidden />{L(x.name)}
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </Reveal>
-          ))}
-        </div>
-      </section>
+      {/* All services: category tabs and a card per service */}
+      <ServicesTabs slug={slug} site={s} byCategory={byCategory} />
 
       {/* Steps */}
       <section className="mt-24 bg-[var(--site-ink)] text-white">
@@ -117,6 +133,43 @@ export function AestheticHome({ slug }: { slug: string }) {
               </Reveal>
             ))}
           </ol>
+        </div>
+      </section>
+
+      {/* Numbers */}
+      <section className="mx-auto grid max-w-6xl grid-cols-2 gap-8 px-5 pt-20 text-center md:grid-cols-4">
+        {s.stats.map((x, i) => (
+          <Reveal key={x.label.en} delay={i * 100}>
+            <p className="text-4xl font-semibold text-[var(--site-ink)] md:text-5xl" dir="ltr"><CountUp to={x.value} suffix={x.suffix} /></p>
+            <p className="mt-2 text-sm opacity-70">{L(x.label)}</p>
+          </Reveal>
+        ))}
+      </section>
+
+      {/* Booking and queue tracking */}
+      <section className="mx-auto max-w-6xl px-5 pt-24">
+        <div className="grid items-center gap-10 overflow-hidden rounded-[40px] bg-[var(--site-soft)] p-8 md:grid-cols-2 md:p-14">
+          <div>
+            <Reveal><Eyebrow dark={false}>{ar ? 'من موبايلك' : 'From your phone'}</Eyebrow></Reveal>
+            <Reveal delay={80}><h2 className="mt-4 text-3xl font-semibold leading-snug md:text-4xl">{ar ? 'احجزي وتابعي دورك من غير ما تستني.' : 'Book and follow your turn — no waiting around.'}</h2></Reveal>
+            <Reveal delay={160}><p className="mt-4 leading-8 opacity-75">{ar ? 'بعد الحجز بيوصلك لينك خاص بيكي. يوم الجلسة بيوريكي رقمك، وقدامك كام، والوقت المتوقع، وبيتحدث لوحده.' : 'After booking you get your own link. On the day it shows your number, how many are ahead and the expected time — updating by itself.'}</p></Reveal>
+            <Reveal delay={240} className="mt-8 flex flex-wrap gap-3">
+              <Link href={`/${locale}/book/${slug}`} className="inline-flex h-12 items-center rounded-full bg-[var(--site-ink)] px-7 text-[15px] font-medium text-white">{ar ? 'احجزي دلوقتي' : 'Book now'}</Link>
+              <Link href={`/${locale}/track/${slug}`} className="inline-flex h-12 items-center rounded-full border border-[var(--site-ink)]/20 bg-white px-7 text-[15px]">{ar ? 'تابعي دورك' : 'Follow your turn'}</Link>
+            </Reveal>
+          </div>
+          <Reveal delay={200} className="mx-auto w-full max-w-[300px]">
+            <div className="rounded-[44px] border-[10px] border-[var(--site-ink)] bg-white p-5 shadow-[0_40px_80px_-40px_rgba(0,0,0,.5)]">
+              <p className="text-xs opacity-60">{L(s.name)} · {ar ? 'سيدي بشر' : 'Sidi Bishr'}</p>
+              <p className="mt-4 text-center text-xs opacity-60">{ar ? 'رقم دورك' : 'Your number'}</p>
+              <p className="tabular text-center text-6xl font-semibold text-[var(--site-ink)]" dir="ltr">A-07</p>
+              <div className="mt-5 grid grid-cols-2 gap-2 text-center">
+                <div className="rounded-2xl bg-[var(--site-soft)] p-3"><p className="text-[11px] opacity-60">{ar ? 'قدامك' : 'Ahead'}</p><p className="tabular text-xl font-semibold">3</p></div>
+                <div className="rounded-2xl bg-[var(--site-soft)] p-3"><p className="text-[11px] opacity-60">{ar ? 'المتوقع' : 'Wait'}</p><p className="tabular text-xl font-semibold">~25</p></div>
+              </div>
+              <p className="mt-4 flex items-center justify-center gap-1.5 text-xs opacity-60"><Bell className="size-3.5" aria-hidden />{ar ? 'بيتحدث لوحده' : 'Updates live'}</p>
+            </div>
+          </Reveal>
         </div>
       </section>
 
@@ -189,6 +242,47 @@ export function AestheticHome({ slug }: { slug: string }) {
 
       <SiteFooter slug={slug} />
     </div>
+  );
+}
+
+/** Category tabs (Laser, Derma…) with a card for each service: line, duration and a booking link. */
+function ServicesTabs({ slug, site, byCategory }: { slug: string; site: Site; byCategory: Map<string, PublicService[]> }) {
+  const { locale } = useI18n();
+  const ar = locale === 'ar';
+  const [tab, setTab] = useState(site.areas[0].key);
+  const list = byCategory.get(tab) ?? [];
+  return (
+    <section className="mx-auto max-w-6xl px-5 pt-20">
+      <Reveal className="flex gap-2 overflow-x-auto pb-2" >
+        <div role="tablist" className="flex gap-2">
+          {site.areas.map((a) => (
+            <button key={a.key} role="tab" aria-selected={tab === a.key} onClick={() => setTab(a.key)}
+              className={cn('inline-flex h-11 shrink-0 items-center gap-2 rounded-full border px-5 text-sm transition', tab === a.key ? 'border-[var(--site-ink)] bg-[var(--site-ink)] text-white' : 'border-[var(--site-ink)]/15 hover:border-[var(--site-ink)]/40')}>
+              {pick(a.title, locale)}<span className={cn('tabular rounded-full px-2 text-xs', tab === a.key ? 'bg-white/20' : 'bg-[var(--site-soft)]')}>{(byCategory.get(a.key) ?? []).length}</span>
+            </button>
+          ))}
+        </div>
+      </Reveal>
+      <div key={tab} className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {list.map((x, i) => {
+          const Icon = ICONS[tab] ?? Zap;
+          const line = site.serviceText[x.name.en];
+          return (
+            <Reveal key={x.id} delay={i * 60}>
+              <Link href={`/${locale}/book/${slug}?category=${encodeURIComponent(tab)}&service=${x.id}`} className="group flex h-full flex-col rounded-[24px] border border-[var(--site-ink)]/10 bg-white p-6 transition duration-500 hover:-translate-y-1 hover:border-[var(--site-ink)]/25 hover:shadow-[0_24px_50px_-30px_rgba(0,0,0,.35)]">
+                <span className="grid size-11 place-items-center rounded-2xl bg-[var(--site-soft)] text-[var(--site-ink)] transition duration-500 group-hover:bg-[var(--site-ink)] group-hover:text-white"><Icon className="size-5" aria-hidden /></span>
+                <h3 className="mt-5 text-lg font-semibold">{pick(x.name, locale)}</h3>
+                {line && <p className="mt-2 flex-1 text-[15px] leading-7 opacity-70">{pick(line, locale)}</p>}
+                <span className="mt-5 flex items-center justify-between text-sm">
+                  <span className="opacity-60"><span className="tabular">{x.durationMinutes}</span> {ar ? 'دقيقة' : 'min'}</span>
+                  <span className="inline-flex items-center gap-1.5 font-medium text-[var(--site-ink)]">{ar ? 'احجزي' : 'Book'}<ArrowLeft className="size-4 transition-transform duration-300 group-hover:-translate-x-1 ltr:rotate-180 ltr:group-hover:translate-x-1" aria-hidden /></span>
+                </span>
+              </Link>
+            </Reveal>
+          );
+        })}
+      </div>
+    </section>
   );
 }
 

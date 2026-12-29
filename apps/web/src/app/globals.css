@@ -73,3 +73,11 @@ html[lang='ar'] body {
     transition: none !important;
   }
 }
+
+/* Clinic-site motion: slow hero zoom, scrolling service strip. Off for reduced motion. */
+@keyframes site-kenburns { from { transform: scale(1); } to { transform: scale(1.08); } }
+@keyframes site-marquee { from { transform: translateX(0); } to { transform: translateX(50%); } }
+.site-kenburns { animation: site-kenburns 14s ease-out both; }
+.site-marquee { animation: site-marquee 40s linear infinite; }
+[dir='ltr'] .site-marquee { animation-direction: reverse; }
+@media (prefers-reduced-motion: reduce) { .site-kenburns, .site-marquee { animation: none; } }

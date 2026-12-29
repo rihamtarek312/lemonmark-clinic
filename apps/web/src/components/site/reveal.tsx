@@ -53,7 +53,7 @@ export function CountUp({ to, suffix = '' }: { to: number; suffix?: string }) {
  * A photo slot: shows the clinic's photo once it has loaded, or a calm tone block until the real photo is added.
  * `children` may be a function of whether a photo is showing (to switch overlay and text colors).
  */
-export function Photo({ src, alt, className, empty = 'bg-[var(--site-soft)]', children }: { src?: string; alt: string; className?: string; empty?: string; children?: React.ReactNode | ((hasPhoto: boolean) => React.ReactNode) }) {
+export function Photo({ src, alt, className, imgClassName, empty = 'bg-[var(--site-soft)]', children }: { src?: string; alt: string; className?: string; imgClassName?: string; empty?: string; children?: React.ReactNode | ((hasPhoto: boolean) => React.ReactNode) }) {
   const [ok, setOk] = useState(false);
   useEffect(() => {
     if (!src) return;
@@ -65,7 +65,7 @@ export function Photo({ src, alt, className, empty = 'bg-[var(--site-soft)]', ch
     <div className={cn('relative overflow-hidden', ok ? 'bg-black' : empty, className)}>
       {src && ok && (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={src} alt={alt} className="absolute inset-0 size-full object-cover transition-transform duration-[1200ms] ease-out group-hover:scale-105" />
+        <img src={src} alt={alt} className={cn('absolute inset-0 size-full object-cover transition-transform duration-[1200ms] ease-out group-hover:scale-105', imgClassName)} />
       )}
       {typeof children === 'function' ? children(ok) : children}
     </div>
