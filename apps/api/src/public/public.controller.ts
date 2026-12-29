@@ -115,11 +115,11 @@ export class PublicController {
   async services(@Param('slug') slug: string): Promise<PublicService[]> {
     const t = await this.resolve({ slug });
     const [rows, settings] = await this.db.withTenant(t.id, (tx) => Promise.all([
-      tx.service.findMany({ where: { tenantId: t.id, isActive: true, isPublic: true }, orderBy: { createdAt: 'asc' } }),
+      tx.service.findMany({ where: { tenantId: t.id, isActive: true, isPublic: true }, orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }] }),
       tx.tenantSettings.findUnique({ where: { tenantId: t.id } }),
     ]));
     const show = settings?.showPricesOnline ?? true;
-    return rows.map((s) => ({ id: s.id, name: { ar: s.nameAr, en: s.nameEn }, durationMinutes: s.durationMinutes, priceEgp: show ? s.priceEgp.toFixed(2) : null }));
+    return rows.map((s) => ({ id: s.id, name: { ar: s.nameAr, en: s.nameEn }, durationMinutes: s.durationMinutes, priceEgp: show ? s.priceEgp.toFixed(2) : null, category: s.categoryAr || s.categoryEn ? { ar: s.categoryAr ?? s.categoryEn ?? '', en: s.categoryEn ?? s.categoryAr ?? '' } : null }));
   }
 
   @Public()

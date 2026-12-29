@@ -41,6 +41,11 @@ export default function BookingPage({ params }: { params: Promise<{ slug: string
   const d = doctorId || doctorList[0]?.id || '';
   const doctor = doctorList.find((x) => x.id === d);
   const serviceList = (services.data ?? []).filter((s) => doctor?.serviceIds.includes(s.id));
+  // Services grouped by category (e.g. Laser, Derma) when the clinic sets categories.
+  const catKey = (x: PublicService) => x.category?.en ?? '';
+  const categories = [...new Map(serviceList.map((x) => [catKey(x), { key: catKey(x), label: x.category ?? { ar: 'أخرى', en: 'Other' } }])).values()];
+  const [category, setCategory] = useState<string | null>(null);
+  const activeCategory = category ?? categories[0]?.key ?? '';
   // Only the days this doctor is at this branch (next 30 days, up to 12 days shown).
   const days = useMemo(() => {
     const wd = new Set((doctor?.workdays ?? []).filter((w) => w.branchId === b).map((w) => w.weekday));
@@ -186,8 +191,18 @@ export default function BookingPage({ params }: { params: Promise<{ slug: string
                 </fieldset>}
                 <fieldset>
                   <legend className="mb-2 text-[13px] font-medium">{t.booking.service}</legend>
+                  {categories.length > 1 && (
+                    <div className="-mx-1 mb-3 flex gap-2 overflow-x-auto px-1 pb-1" role="tablist" aria-label={t.booking.service}>
+                      {categories.map((c) => (
+                        <button key={c.key} type="button" role="tab" aria-selected={activeCategory === c.key} onClick={() => setCategory(c.key)}
+                          className={`h-9 shrink-0 rounded-full border px-4 text-sm transition ${activeCategory === c.key ? 'border-primary bg-primary text-white' : 'border-line bg-surface hover:border-line-strong'}`}>
+                          {pick(c.label, locale)}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                   <div className="divide-y divide-line rounded-md border border-line bg-surface">
-                    {serviceList.map((s) => (
+                    {serviceList.filter((x) => categories.length < 2 || catKey(x) === activeCategory).map((s) => (
                       <label key={s.id} className="flex cursor-pointer items-center justify-between gap-3 px-4 py-3 hover:bg-canvas/60">
                         <span className="flex items-center gap-3">
                           <input type="radio" name="svc" className="accent-[var(--brand-primary)]" checked={serviceId === s.id} onChange={() => setServiceId(s.id)} />

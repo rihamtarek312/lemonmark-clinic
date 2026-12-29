@@ -1,0 +1,167 @@
+{
+  "draft": true,
+  "_todo": "Fill branches (names, addresses, phones, hours), staff per branch, logo and colors, then remove draft.",
+  "slug": "lava",
+  "nameAr": "عيادات لافا",
+  "nameEn": "Lava Clinics",
+  "timezone": "Africa/Cairo",
+  "planCode": "aesthetics",
+  "publicBookingRequests": true,
+  "showPricesOnline": false,
+  "doctors": [],
+  "branches": [],
+  "services": [
+    {
+      "categoryAr": "ليزر",
+      "categoryEn": "Laser",
+      "nameAr": "إزالة الشعر بالليزر",
+      "nameEn": "Laser hair removal",
+      "durationMinutes": 30,
+      "priceEgp": 0
+    },
+    {
+      "categoryAr": "ليزر",
+      "categoryEn": "Laser",
+      "nameAr": "ليزر فراكشنال",
+      "nameEn": "Fractional laser",
+      "durationMinutes": 45,
+      "priceEgp": 0
+    },
+    {
+      "categoryAr": "ليزر",
+      "categoryEn": "Laser",
+      "nameAr": "إزالة التاتو بالليزر",
+      "nameEn": "Tattoo removal",
+      "durationMinutes": 30,
+      "priceEgp": 0
+    },
+    {
+      "categoryAr": "ديرما وتجميل",
+      "categoryEn": "Derma & aesthetics",
+      "nameAr": "استشارة جلدية",
+      "nameEn": "Dermatology consultation",
+      "durationMinutes": 20,
+      "priceEgp": 0
+    },
+    {
+      "categoryAr": "ديرما وتجميل",
+      "categoryEn": "Derma & aesthetics",
+      "nameAr": "بوتوكس",
+      "nameEn": "Botox",
+      "durationMinutes": 30,
+      "priceEgp": 0
+    },
+    {
+      "categoryAr": "ديرما وتجميل",
+      "categoryEn": "Derma & aesthetics",
+      "nameAr": "فيلر",
+      "nameEn": "Filler",
+      "durationMinutes": 30,
+      "priceEgp": 0
+    },
+    {
+      "categoryAr": "ديرما وتجميل",
+      "categoryEn": "Derma & aesthetics",
+      "nameAr": "سكين بوستر",
+      "nameEn": "Skin booster",
+      "durationMinutes": 30,
+      "priceEgp": 0
+    },
+    {
+      "categoryAr": "ديرما وتجميل",
+      "categoryEn": "Derma & aesthetics",
+      "nameAr": "محفزات الكولاجين",
+      "nameEn": "Collagen stimulators",
+      "durationMinutes": 45,
+      "priceEgp": 0
+    },
+    {
+      "categoryAr": "ديرما وتجميل",
+      "categoryEn": "Derma & aesthetics",
+      "nameAr": "ميزوثيرابي للوجه",
+      "nameEn": "Face mesotherapy",
+      "durationMinutes": 30,
+      "priceEgp": 0
+    },
+    {
+      "categoryAr": "ديرما وتجميل",
+      "categoryEn": "Derma & aesthetics",
+      "nameAr": "بلازما للوجه",
+      "nameEn": "Face plasma (PRP)",
+      "durationMinutes": 30,
+      "priceEgp": 0
+    },
+    {
+      "categoryAr": "ديرما وتجميل",
+      "categoryEn": "Derma & aesthetics",
+      "nameAr": "ميزوثيرابي وبلازما للشعر",
+      "nameEn": "Hair mesotherapy and plasma",
+      "durationMinutes": 30,
+      "priceEgp": 0
+    },
+    {
+      "categoryAr": "ديرما وتجميل",
+      "categoryEn": "Derma & aesthetics",
+      "nameAr": "تقشير كيميائي",
+      "nameEn": "Chemical peel",
+      "durationMinutes": 30,
+      "priceEgp": 0
+    },
+    {
+      "categoryAr": "ديرما وتجميل",
+      "categoryEn": "Derma & aesthetics",
+      "nameAr": "ديرمابن (ميكرونيدلينج)",
+      "nameEn": "Microneedling (Dermapen)",
+      "durationMinutes": 45,
+      "priceEgp": 0
+    },
+    {
+      "categoryAr": "ديرما وتجميل",
+      "categoryEn": "Derma & aesthetics",
+      "nameAr": "علاج حب الشباب وآثاره",
+      "nameEn": "Acne and acne scars",
+      "durationMinutes": 30,
+      "priceEgp": 0
+    },
+    {
+      "categoryAr": "ديرما وتجميل",
+      "categoryEn": "Derma & aesthetics",
+      "nameAr": "هايفو",
+      "nameEn": "HIFU",
+      "durationMinutes": 60,
+      "priceEgp": 0
+    },
+    {
+      "categoryAr": "العناية بالبشرة",
+      "categoryEn": "Skin care",
+      "nameAr": "هيدرافيشيال",
+      "nameEn": "HydraFacial",
+      "durationMinutes": 60,
+      "priceEgp": 0
+    },
+    {
+      "categoryAr": "العناية بالبشرة",
+      "categoryEn": "Skin care",
+      "nameAr": "تنظيف بشرة عميق",
+      "nameEn": "Deep skin cleansing",
+      "durationMinutes": 60,
+      "priceEgp": 0
+    },
+    {
+      "categoryAr": "نحت وتنحيف الجسم",
+      "categoryEn": "Body contouring",
+      "nameAr": "ميزوثيرابي لإذابة الدهون",
+      "nameEn": "Fat-dissolving mesotherapy",
+      "durationMinutes": 30,
+      "priceEgp": 0
+    },
+    {
+      "categoryAr": "نحت وتنحيف الجسم",
+      "categoryEn": "Body contouring",
+      "nameAr": "كرايو وكافيتيشن وRF",
+      "nameEn": "Cryo, cavitation and RF",
+      "durationMinutes": 45,
+      "priceEgp": 0
+    }
+  ]
+}

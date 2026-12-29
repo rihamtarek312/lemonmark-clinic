@@ -57,13 +57,16 @@ export function ServiceForm({ initial, onDone }: { initial?: Service; onDone: ()
     nameAr: initial?.name.ar ?? '', nameEn: initial?.name.en ?? '',
     durationMinutes: String(initial?.durationMinutes ?? 20), priceEgp: initial?.priceEgp ?? '0',
     isPublic: initial?.isPublic ?? true, isActive: initial?.isActive ?? true,
+    categoryAr: initial?.categoryAr ?? '', categoryEn: initial?.categoryEn ?? '',
   });
+  const { locale } = useI18n();
+  const ar = locale === 'ar';
   return (
     <form
       className="space-y-4"
       onSubmit={async (e) => {
         e.preventDefault();
-        const body = { nameAr: f.nameAr, nameEn: f.nameEn, durationMinutes: Number(f.durationMinutes), priceEgp: Number(f.priceEgp), isPublic: f.isPublic, ...(initial ? { isActive: f.isActive } : {}) };
+        const body = { nameAr: f.nameAr, nameEn: f.nameEn, durationMinutes: Number(f.durationMinutes), priceEgp: Number(f.priceEgp), isPublic: f.isPublic, categoryAr: f.categoryAr.trim() || null, categoryEn: f.categoryEn.trim() || null, ...(initial ? { isActive: f.isActive } : {}) };
         if (await s.run(() => api(initial ? `/clinic/services/${initial.id}` : '/clinic/services', { method: initial ? 'PATCH' : 'POST', body }))) {
           await reloadCatalog();
           onDone();
@@ -74,6 +77,8 @@ export function ServiceForm({ initial, onDone }: { initial?: Service; onDone: ()
         <Field label={t.admin.nameAr} htmlFor="sar"><Input id="sar" required value={f.nameAr} onChange={(e) => setF({ ...f, nameAr: e.target.value })} /></Field>
         <Field label={t.admin.nameEn} htmlFor="sen"><Input id="sen" required dir="ltr" value={f.nameEn} onChange={(e) => setF({ ...f, nameEn: e.target.value })} /></Field>
         <Field label={t.admin.durationMinutes} htmlFor="sdur"><Input id="sdur" required inputMode="numeric" dir="ltr" value={f.durationMinutes} onChange={(e) => setF({ ...f, durationMinutes: e.target.value.replace(/\D/g, '') })} /></Field>
+        <Field label={ar ? 'القسم (عربي) — مثلًا: ليزر' : 'Category (Arabic)'} htmlFor="scar"><Input id="scar" value={f.categoryAr} onChange={(e) => setF({ ...f, categoryAr: e.target.value })} /></Field>
+        <Field label={ar ? 'القسم (إنجليزي) — مثلًا: Laser' : 'Category (English)'} htmlFor="scen"><Input id="scen" dir="ltr" value={f.categoryEn} onChange={(e) => setF({ ...f, categoryEn: e.target.value })} /></Field>
         <Field label={t.admin.priceEgp} htmlFor="sprice"><Input id="sprice" required inputMode="decimal" dir="ltr" value={f.priceEgp} onChange={(e) => setF({ ...f, priceEgp: e.target.value.replace(/[^\d.]/g, '') })} /></Field>
       </div>
       <Toggle checked={f.isPublic} onChange={(v) => setF({ ...f, isPublic: v })} label={t.admin.publicBooking} />

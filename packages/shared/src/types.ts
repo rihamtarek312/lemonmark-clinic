@@ -38,6 +38,8 @@ export interface PublicService {
   durationMinutes: number;
   /** null when the clinic hides prices online. */
   priceEgp: string | null;
+  /** Grouping on the booking page (e.g. Laser, Derma); null = ungrouped. */
+  category: BilingualText | null;
 }
 
 export interface Slot {

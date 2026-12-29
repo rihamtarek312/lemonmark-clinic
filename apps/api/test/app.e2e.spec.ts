@@ -684,6 +684,20 @@ describe('CRM', () => {
   });
 });
 
+describe('Service categories', () => {
+  it('groups and orders services on the public booking page', async () => {
+    const h = auth(A.ownerToken, A.tenantId);
+    const add = (body: object) => api(app).post('/v1/clinic/services').set(h).send({ durationMinutes: 30, priceEgp: 100, ...body });
+    expect((await add({ nameAr: 'فيلر', nameEn: 'Filler', categoryAr: 'ديرما', categoryEn: 'Derma', sortOrder: 2 })).status).toBe(201);
+    expect((await add({ nameAr: 'ليزر', nameEn: 'Laser hair removal', categoryAr: 'ليزر', categoryEn: 'Laser', sortOrder: 1 })).status).toBe(201);
+    const pub = (await api(app).get(`/v1/public/clinics/${A.slug}/services`)).body as { name: { en: string }; category: { en: string } | null }[];
+    const laser = pub.findIndex((x) => x.name.en === 'Laser hair removal');
+    const filler = pub.findIndex((x) => x.name.en === 'Filler');
+    expect(pub[laser].category).toEqual({ ar: 'ليزر', en: 'Laser' });
+    expect(laser).toBeLessThan(filler);
+  });
+});
+
 describe('Website booking requests (no SMS)', () => {
   it('are off by default, then create an unconfirmed booking without revealing the patient file', async () => {
     const svc = (await api(app).get(`/v1/public/clinics/${A.slug}/services`)).body[0];

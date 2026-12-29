@@ -19,8 +19,8 @@ export function siteStyle(slug: string, clinic?: Pick<PublicClinic, 'brandPrimar
   return {
     ['--brand-primary' as string]: ink,
     ['--site-ink' as string]: ink,
-    ['--site-bg' as string]: s?.theme.bg ?? clinic?.publicBackground ?? '#f8f7f4',
-    ['--site-soft' as string]: s?.theme.soft ?? '#eeece6',
+    ['--site-bg' as string]: s?.theme.bg ?? clinic?.publicBackground ?? '#ffffff',
+    ['--site-soft' as string]: s?.theme.soft ?? '#f4f5f8',
     ['--site-gold' as string]: s?.theme.gold ?? ink,
     background: 'var(--site-bg)',
     color: 'var(--site-ink)',

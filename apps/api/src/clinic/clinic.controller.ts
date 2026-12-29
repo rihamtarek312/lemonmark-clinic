@@ -11,7 +11,10 @@ import { AppError, Conflict, Forbidden, NotFound } from '../common/errors';
 
 const Bi = { nameEn: z.string().trim().min(1).max(120), nameAr: z.string().trim().min(1).max(120) };
 const BranchIn = z.object({ ...Bi, address: z.string().max(300).optional(), phone: z.string().max(30).optional(), isPublic: z.boolean().optional() });
-const ServiceIn = z.object({ ...Bi, durationMinutes: z.number().int().min(5).max(480), priceEgp: z.number().min(0).max(1_000_000), isPublic: z.boolean().default(true) });
+const ServiceIn = z.object({
+  ...Bi, durationMinutes: z.number().int().min(5).max(480), priceEgp: z.number().min(0).max(1_000_000), isPublic: z.boolean().default(true),
+  categoryAr: z.string().trim().max(60).nullable().optional(), categoryEn: z.string().trim().max(60).nullable().optional(), sortOrder: z.number().int().min(0).max(999).optional(),
+});
 const ServicePatch = ServiceIn.partial().extend({ isActive: z.boolean().optional() });
 const DoctorIn = z.object({
   ...Bi, titleEn: z.string().max(120), titleAr: z.string().max(120), bioEn: z.string().max(2000).optional(), bioAr: z.string().max(2000).optional(),
@@ -58,7 +61,7 @@ export class ClinicController {
         tx.tenantSettings.findUnique({ where: { tenantId: t.tenantId } }),
         tx.branch.findMany({ where: { tenantId: t.tenantId }, orderBy: { createdAt: 'asc' } }),
         tx.doctor.findMany({ where: { tenantId: t.tenantId }, include: { services: true, schedules: true }, orderBy: { createdAt: 'asc' } }),
-        tx.service.findMany({ where: { tenantId: t.tenantId }, orderBy: { createdAt: 'asc' } }),
+        tx.service.findMany({ where: { tenantId: t.tenantId }, orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }] }),
       ]);
       return {
         tenant: { id: tenant.id, slug: tenant.slug, clinicCode: tenant.clinicCode, name: { ar: tenant.nameAr, en: tenant.nameEn }, status: tenant.status, timezone: tenant.timezone, currency: tenant.currency, brandPrimary: tenant.brandPrimary, brandSecondary: tenant.brandSecondary, background: tenant.publicBackground ?? '#FFFFFF', logoUrl: tenant.logoUrl, setupCompleted: !!tenant.setupCompletedAt },
@@ -69,7 +72,7 @@ export class ClinicController {
           serviceIds: d.services.map((s) => s.serviceId),
           schedule: d.schedules.map((s) => ({ branchId: s.branchId, weekday: s.weekday, startTime: s.startTime, endTime: s.endTime })),
         })),
-        services: services.map((s) => ({ id: s.id, name: { ar: s.nameAr, en: s.nameEn }, durationMinutes: s.durationMinutes, priceEgp: s.priceEgp.toFixed(2), isActive: s.isActive, isPublic: s.isPublic })),
+        services: services.map((s) => ({ id: s.id, name: { ar: s.nameAr, en: s.nameEn }, durationMinutes: s.durationMinutes, priceEgp: s.priceEgp.toFixed(2), isActive: s.isActive, isPublic: s.isPublic, categoryAr: s.categoryAr, categoryEn: s.categoryEn, sortOrder: s.sortOrder })),
       };
     });
   }

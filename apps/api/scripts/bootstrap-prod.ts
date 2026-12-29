@@ -43,6 +43,7 @@ async function main() {
     const plans = [
       { code: 'starter', nameEn: 'Starter', nameAr: 'المبتدئ', priceEgp: 2500, maxDoctors: 1, maxBranches: 1, maxStaff: 6, modules: ['booking', 'queue'] },
       { code: 'clinic', nameEn: 'Clinic', nameAr: 'العيادة', priceEgp: 6000, maxDoctors: 3, maxBranches: 2, maxStaff: 20, modules: ['booking', 'queue', 'emr', 'pregnancy', 'finance', 'crm'] },
+      { code: 'aesthetics', nameEn: 'Laser and Aesthetics', nameAr: 'الليزر والتجميل', priceEgp: 12000, maxDoctors: 20, maxBranches: 6, maxStaff: 80, modules: ['booking', 'queue', 'emr', 'finance', 'crm'] },
       { code: 'fertility', nameEn: 'Fertility Center', nameAr: 'مركز الخصوبة', priceEgp: 15000, maxDoctors: 10, maxBranches: 5, maxStaff: 60, modules: ['booking', 'queue', 'emr', 'pregnancy', 'ivf', 'finance', 'crm'] },
     ];
     for (const p of plans) await db.subscriptionPlan.upsert({ where: { code: p.code }, update: {}, create: { ...p, billingPeriod: 'MONTHLY' } });
@@ -66,12 +67,15 @@ async function main() {
     if (owner && existsSync(dir)) {
       for (const file of readdirSync(dir).filter((f) => f.endsWith('.json'))) {
         const c = JSON.parse(readFileSync(join(dir, file), 'utf8'));
+        // A clinic still being prepared (branches or staff not known yet) is skipped until "draft" is removed.
+        if (c.draft) { console.log(`clinic skipped (draft): ${c.slug}`); continue; }
         if (!(await db.tenant.findUnique({ where: { slug: c.slug } }))) {
           await createClinic(db, c, owner.id);
           console.log(`clinic created: ${c.slug}`);
         }
         await ensureServices(db, c);
         await ensureProfile(db, c);
+        await ensureStatus(db, c);
       }
     }
     console.log('bootstrap complete');
@@ -95,10 +99,25 @@ async function createClinic(db: PrismaClient, c: any, ownerUserId: string) {
       roles[key] = (await tx.role.create({ data: { tenantId: tenant.id, key, nameEn: r.nameEn, nameAr: r.nameAr, isSystem: true, permissions: r.permissions } })).id;
     }
     await tx.tenantMembership.create({ data: { tenantId: tenant.id, userId: ownerUserId, roleId: roles.CLINIC_OWNER } });
-    const doctor = await tx.doctor.create({ data: { tenantId: tenant.id, nameAr: c.doctor.nameAr, nameEn: c.doctor.nameEn, titleAr: c.doctor.titleAr, titleEn: c.doctor.titleEn } });
+    // One doctor ("doctor") or several ("doctors", each with a "key" that branch schedules refer to).
+    const doctorList: any[] = c.doctors ?? [c.doctor];
+    const doctorIds: Record<string, string> = {};
+    for (const [i, d] of doctorList.entries()) {
+      const row = await tx.doctor.create({ data: { tenantId: tenant.id, nameAr: d.nameAr, nameEn: d.nameEn, titleAr: d.titleAr, titleEn: d.titleEn } });
+      doctorIds[d.key ?? String(i)] = row.id;
+    }
+    const doctor = { id: Object.values(doctorIds)[0] };
     for (const b of c.branches) {
       const branch = await tx.branch.create({ data: { tenantId: tenant.id, nameAr: b.nameAr, nameEn: b.nameEn, address: b.address, phone: b.phone, isActive: b.isActive ?? true, isPublic: b.isPublic ?? true } });
-      if (b.schedule?.length) await tx.doctorSchedule.createMany({ data: b.schedule.map((s: any) => ({ tenantId: tenant.id, doctorId: doctor.id, branchId: branch.id, ...s })) });
+      if (b.schedule?.length) {
+        await tx.doctorSchedule.createMany({
+          data: b.schedule.map(({ doctor: key, ...s }: any) => {
+            const doctorId = key ? doctorIds[key] : doctor.id;
+            if (!doctorId) throw new Error(`Unknown doctor "${key}" in ${c.slug}/${b.nameEn}`);
+            return { tenantId: tenant.id, doctorId, branchId: branch.id, ...s };
+          }),
+        });
+      }
     }
   });
 }
@@ -117,11 +136,21 @@ async function ensureServices(db: PrismaClient, c: any) {
     }
     for (const s of c.services) {
       if (await tx.service.findFirst({ where: { tenantId: tenant.id, nameAr: s.nameAr } })) continue;
-      const svc = await tx.service.create({ data: { tenantId: tenant.id, nameAr: s.nameAr, nameEn: s.nameEn, durationMinutes: s.durationMinutes, priceEgp: s.priceEgp, isPublic: s.isPublic ?? true } });
+      const svc = await tx.service.create({ data: { tenantId: tenant.id, nameAr: s.nameAr, nameEn: s.nameEn, durationMinutes: s.durationMinutes, priceEgp: s.priceEgp, isPublic: s.isPublic ?? true, categoryAr: s.categoryAr, categoryEn: s.categoryEn, sortOrder: s.sortOrder ?? c.services.indexOf(s) } });
       if (doctors.length) await tx.doctorService.createMany({ data: doctors.map((d) => ({ tenantId: tenant.id, doctorId: d.id, serviceId: svc.id })), skipDuplicates: true });
       console.log(`service added: ${s.nameEn}`);
     }
   });
+}
+
+/** "status": "SUSPENDED" in a clinic file takes the clinic off the public site and blocks its staff; "ACTIVE" brings it back. Data is kept. */
+async function ensureStatus(db: PrismaClient, c: any) {
+  if (!c.status) return;
+  const t = await db.tenant.findUniqueOrThrow({ where: { slug: c.slug } });
+  if (t.status !== c.status) {
+    await db.tenant.update({ where: { id: t.id }, data: { status: c.status } });
+    console.log(`clinic ${c.slug} status: ${c.status}`);
+  }
 }
 
 /** Fills the public profile and site colors once; anything already set (or edited in the app) is left alone. */
