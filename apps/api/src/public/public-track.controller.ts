@@ -8,6 +8,7 @@ import { REDIS } from '../common/redis.module';
 import { fromDateOnly, localDate } from '../common/time';
 import { PrismaService } from '../prisma/prisma.service';
 import { QueueViewsService } from '../queue/queue-views.service';
+import { poolName } from './public.controller';
 
 /**
  * No-login booking tracking. Whoever holds the link sees the time, the place and the queue position
@@ -40,7 +41,7 @@ export class PublicTrackController {
         where: { id: found.id },
         include: {
           tenant: { select: { slug: true, nameAr: true, nameEn: true, brandPrimary: true, publicBackground: true, timezone: true, status: true } },
-          doctor: { select: { nameAr: true, nameEn: true, photoUrl: true } },
+          doctor: { select: { nameAr: true, nameEn: true, photoUrl: true, poolKey: true } },
           service: { select: { nameAr: true, nameEn: true } },
           branch: { select: { nameAr: true, nameEn: true, address: true, phone: true } },
           queueTicket: { select: { id: true } },
@@ -60,7 +61,7 @@ export class PublicTrackController {
       return {
         reference: a.reference, status: a.status,
         clinic: { name: { ar: a.tenant.nameAr, en: a.tenant.nameEn }, brandPrimary: a.tenant.brandPrimary, publicBackground: a.tenant.publicBackground, slug: a.tenant.slug },
-        doctor: { name: { ar: a.doctor.nameAr, en: a.doctor.nameEn }, photoUrl: a.doctor.photoUrl },
+        doctor: { name: a.doctor.poolKey ? { ar: poolName(a.doctor.nameAr), en: poolName(a.doctor.nameEn) } : { ar: a.doctor.nameAr, en: a.doctor.nameEn }, photoUrl: a.doctor.photoUrl },
         service: { ar: a.service.nameAr, en: a.service.nameEn },
         branch: { name: { ar: a.branch.nameAr, en: a.branch.nameEn }, address: a.branch.address, phone: a.branch.phone },
         startAt: a.startAt.toISOString(), serviceDate, isToday, queue, updatedAt: new Date().toISOString(),

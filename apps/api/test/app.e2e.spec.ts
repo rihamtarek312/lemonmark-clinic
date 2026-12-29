@@ -729,6 +729,33 @@ describe('Website booking requests (no SMS)', () => {
     const list = await api(app).get('/v1/patients').set(auth(A.receptionToken, A.tenantId)).query({ q: 'Web Visitor' });
     expect(list.body.items?.[0]?.phone ?? list.body[0]?.phone).toBe('+218912345678');
   });
+  it('a branch with several rooms (a pool) takes several bookings at the same time', async () => {
+    const { Client } = await import('pg');
+    const c = new Client({ connectionString: process.env.DATABASE_MIGRATION_URL });
+    await c.connect();
+    try {
+      // Second room: same schedule and services as the clinic's doctor, both in one pool.
+      const seat = (await c.query(`INSERT INTO "Doctor" (id, "tenantId", "nameAr", "nameEn", "titleAr", "titleEn", "poolKey") VALUES (gen_random_uuid(), $1, 'غرفة 2', 'Room 2', '', '', 'main') RETURNING id`, [A.tenantId])).rows[0].id;
+      await c.query(`UPDATE "Doctor" SET "poolKey" = 'main' WHERE id = $1`, [A.doctorId]);
+      await c.query(`INSERT INTO "DoctorSchedule" (id, "tenantId", "doctorId", "branchId", weekday, "startTime", "endTime") SELECT gen_random_uuid(), "tenantId", $2, "branchId", weekday, "startTime", "endTime" FROM "DoctorSchedule" WHERE "doctorId" = $1`, [A.doctorId, seat]);
+      await c.query(`INSERT INTO "DoctorService" ("tenantId", "doctorId", "serviceId") SELECT "tenantId", $2, "serviceId" FROM "DoctorService" WHERE "doctorId" = $1`, [A.doctorId, seat]);
+    } finally { await c.end(); }
+    const docs = (await api(app).get(`/v1/public/clinics/${A.slug}/doctors`)).body as { id: string }[];
+    expect(docs.filter((d) => d.id === A.doctorId)).toHaveLength(1);
+    expect(docs).toHaveLength(1);
+    const svc = (await api(app).get(`/v1/public/clinics/${A.slug}/services`)).body[0];
+    const open = async () => ((await api(app).get(`/v1/public/clinics/${A.slug}/availability`).query({ branchId: A.branchId, doctorId: A.doctorId, serviceId: svc.id, date: tomorrow() })).body.slots as { startAt: string }[]);
+    const firstRoomFree = new Set((await slots(A, tomorrow())).map((x) => x.startAt));
+    const s = (await open()).filter((x) => firstRoomFree.has(x.startAt))[10];
+    const body = { branchId: A.branchId, doctorId: A.doctorId, serviceId: svc.id, startAt: s.startAt, fullName: 'Pool Visitor' };
+    expect((await api(app).post(`/v1/public/clinics/${A.slug}/booking-requests`).send({ ...body, phone: '01011110001' })).status).toBe(201);
+    // Still offered: the second room is free.
+    expect((await open()).some((x) => x.startAt === s.startAt)).toBe(true);
+    expect((await api(app).post(`/v1/public/clinics/${A.slug}/booking-requests`).send({ ...body, phone: '01011110002' })).status).toBe(201);
+    // Both rooms taken now.
+    expect((await open()).some((x) => x.startAt === s.startAt)).toBe(false);
+    expect((await api(app).post(`/v1/public/clinics/${A.slug}/booking-requests`).send({ ...body, phone: '01011110003' })).status).toBe(409);
+  });
 });
 
 describe('Marital details and surgeries', () => {

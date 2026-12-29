@@ -5,7 +5,9 @@ import { apiFetch } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { useAsync } from '@/lib/use-async';
 import { pick } from '@/lib/utils';
-import { BookButton, SiteFooter, SiteHeader, siteFor, siteStyle, SocialLinks } from './site-shell';
+import { SITES } from '@/content/sites';
+import type { SiteContent } from '@/content/sites/dromaraboali';
+import { BookButton, SiteFooter, SiteHeader, siteStyle, SocialLinks } from './site-shell';
 
 const DAYS_AR = ['', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت', 'الأحد'];
 const DAYS_EN = ['', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -21,7 +23,7 @@ export function hourLabel(hhmm: string, ar: boolean) {
 export function ClinicHome({ slug }: { slug: string }) {
   const { locale } = useI18n();
   const ar = locale === 'ar';
-  const s = siteFor(slug)!;
+  const s = SITES[slug] as SiteContent;
   const clinic = useAsync(() => apiFetch<PublicClinic>(`/public/clinics/${slug}`, { kind: null }), [slug]);
   const doctors = useAsync(() => apiFetch<PublicDoctor[]>(`/public/clinics/${slug}/doctors`, { kind: null }), [slug]);
   const L = (t: { ar: string; en: string }) => pick(t, locale);

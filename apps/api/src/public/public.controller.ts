@@ -3,7 +3,8 @@ import { randomBytes, randomInt } from 'node:crypto';
 import type Redis from 'ioredis';
 import { ApiTags } from '@nestjs/swagger';
 import { z } from 'zod/v4';
-import type { BilingualText, PublicClinic, PublicDoctor, PublicService } from '@lm/shared';
+import type { BilingualText, PublicClinic, PublicDoctor, PublicService, Slot } from '@lm/shared';
+import type { Prisma } from '../generated/prisma/client';
 import { Public } from '../common/auth-context';
 import { AppError, NotFound } from '../common/errors';
 import { ApiZodBody, ApiZodQuery, ZBody, ZQuery, zDate, zPhone, zUuid } from '../common/zod';
@@ -11,6 +12,9 @@ import { REDIS } from '../common/redis.module';
 import { AppointmentsService } from '../booking/appointments.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { AvailabilityService } from '../booking/availability.service';
+
+/** Patients see a room pool by its name, without the room number staff use. */
+export const poolName = (name: string) => name.replace(/\s*\((?:غرفة|room)\s*\d+\)\s*$/i, '');
 
 const LINK_KEYS = ['instagram', 'facebook', 'tiktok', 'whatsapp', 'website'] as const;
 /** Only https links for known networks reach the page. */
@@ -71,7 +75,7 @@ export class PublicController {
         id: t.id, slug: t.slug, name: { ar: t.nameAr, en: t.nameEn }, logoUrl: t.logoUrl, brandPrimary: t.brandPrimary, publicBackground: t.publicBackground,
         timezone: t.timezone, currency: t.currency, onlinePaymentEnabled: settings?.onlinePaymentEnabled ?? false,
         bookingRequests: settings?.publicBookingRequests ?? false,
-        branches: branches.map((b) => ({ id: b.id, name: { ar: b.nameAr, en: b.nameEn }, address: b.address })),
+        branches: branches.map((b) => ({ id: b.id, name: { ar: b.nameAr, en: b.nameEn }, address: b.address, phone: b.phone })),
       };
     });
   }
@@ -98,8 +102,11 @@ export class PublicController {
         include: { services: { where: { service: { isActive: true, isPublic: true } } }, schedules: { where: { branch: { isActive: true, isPublic: true } }, select: { branchId: true, weekday: true, startTime: true, endTime: true }, orderBy: { startTime: 'asc' } } },
         orderBy: { createdAt: 'asc' },
       });
-      return docs.map((d) => ({
-        id: d.id, name: { ar: d.nameAr, en: d.nameEn }, title: { ar: d.titleAr, en: d.titleEn },
+      // Seats of one pool (e.g. rooms at a branch) show as a single option, under the first seat.
+      const seen = new Set<string>();
+      const visible = docs.filter((d) => !d.poolKey || (!seen.has(d.poolKey) && seen.add(d.poolKey)));
+      return visible.map((d) => ({
+        id: d.id, name: d.poolKey ? { ar: poolName(d.nameAr), en: poolName(d.nameEn) } : { ar: d.nameAr, en: d.nameEn }, title: { ar: d.titleAr, en: d.titleEn },
         bio: d.bioAr || d.bioEn ? { ar: d.bioAr ?? '', en: d.bioEn ?? '' } : null,
         branchIds: [...new Set(d.schedules.map((s) => s.branchId))], serviceIds: d.services.map((s) => s.serviceId),
         workdays: [...new Map(d.schedules.map((s) => [`${s.branchId}:${s.weekday}`, { branchId: s.branchId, weekday: s.weekday, startTime: s.startTime, endTime: s.endTime }])).values()],
@@ -131,8 +138,22 @@ export class PublicController {
       const svc = await tx.service.findFirst({ where: { tenantId: t.id, id: q.serviceId, isPublic: true } });
       if (!svc) throw NotFound('Service');
       if (!(await tx.branch.findFirst({ where: { tenantId: t.id, id: q.branchId, isActive: true, isPublic: true }, select: { id: true } }))) throw NotFound('Branch');
-      return this.availability.slots(tx, { tenantId: t.id, ...q });
+      const seats = await this.poolOf(tx, t.id, q.doctorId);
+      if (seats.length === 1) return this.availability.slots(tx, { tenantId: t.id, ...q });
+      // A time is open if any seat in the pool is free then.
+      const all = await Promise.all(seats.map((doctorId) => this.availability.slots(tx, { tenantId: t.id, ...q, doctorId })));
+      const byStart = new Map<string, Slot>();
+      for (const r of all) for (const s of r.slots) if (!byStart.has(s.startAt)) byStart.set(s.startAt, s);
+      return { ...all[0], slots: [...byStart.values()].sort((a, b) => a.startAt.localeCompare(b.startAt)) };
     });
+  }
+
+  /** The doctor itself, or every seat of its pool (first seat first). */
+  private async poolOf(tx: Prisma.TransactionClient, tenantId: string, doctorId: string): Promise<string[]> {
+    const d = await tx.doctor.findFirst({ where: { tenantId, id: doctorId }, select: { poolKey: true } });
+    if (!d?.poolKey) return [doctorId];
+    const seats = await tx.doctor.findMany({ where: { tenantId, poolKey: d.poolKey, isBookable: true }, select: { id: true }, orderBy: { createdAt: 'asc' } });
+    return seats.map((s) => s.id);
   }
 
   /**
@@ -160,13 +181,22 @@ export class PublicController {
       const p = await tx.patient.create({ data: { tenantId: t.id, mrn, fullName: b.fullName, phone: b.phone } });
       return { patientId: p.id, isNew: true };
     });
-    // A failed request must not leave an empty patient file behind.
-    const a = await this.appts.book(
-      t.id,
-      { branchId: b.branchId, doctorId: b.doctorId, serviceId: b.serviceId, startAt: b.startAt, patientId, source: 'WEBSITE', paymentMethod: 'CLINIC', notes: `Website request — name given: ${b.fullName}` },
-      { kind: 'system' },
-      { staff: false },
-    ).catch(async (e) => {
+    // A failed request must not leave an empty patient file behind. In a pool, the first free seat takes it.
+    const seats = await this.db.withTenant(t.id, (tx) => this.poolOf(tx, t.id, b.doctorId));
+    const bookSeat = async (i: number): Promise<Awaited<ReturnType<AppointmentsService['book']>>> => {
+      try {
+        return await this.appts.book(
+          t.id,
+          { branchId: b.branchId, doctorId: seats[i], serviceId: b.serviceId, startAt: b.startAt, patientId, source: 'WEBSITE', paymentMethod: 'CLINIC', notes: `Website request — name given: ${b.fullName}` },
+          { kind: 'system' },
+          { staff: false },
+        );
+      } catch (e) {
+        if (i + 1 < seats.length && e instanceof AppError && ['SLOT_TAKEN', 'SLOT_UNAVAILABLE'].includes(e.code)) return bookSeat(i + 1);
+        throw e;
+      }
+    };
+    const a = await bookSeat(0).catch(async (e) => {
       if (isNew) await this.db.withTenant(t.id, (tx) => tx.patient.deleteMany({ where: { tenantId: t.id, id: patientId, appointments: { none: {} } } })).catch(() => undefined);
       throw e;
     });

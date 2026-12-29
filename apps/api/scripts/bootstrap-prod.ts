@@ -101,20 +101,27 @@ async function createClinic(db: PrismaClient, c: any, ownerUserId: string) {
     await tx.tenantMembership.create({ data: { tenantId: tenant.id, userId: ownerUserId, roleId: roles.CLINIC_OWNER } });
     // One doctor ("doctor") or several ("doctors", each with a "key" that branch schedules refer to).
     const doctorList: any[] = c.doctors ?? [c.doctor];
-    const doctorIds: Record<string, string> = {};
+    // "seats": N makes N bookable rooms that patients see as one option (a branch taking N bookings at a time).
+    const doctorIds: Record<string, string[]> = {};
     for (const [i, d] of doctorList.entries()) {
-      const row = await tx.doctor.create({ data: { tenantId: tenant.id, nameAr: d.nameAr, nameEn: d.nameEn, titleAr: d.titleAr, titleEn: d.titleEn } });
-      doctorIds[d.key ?? String(i)] = row.id;
+      const key = d.key ?? String(i);
+      const seats = Math.max(1, d.seats ?? 1);
+      doctorIds[key] = [];
+      for (let n = 1; n <= seats; n++) {
+        const room = seats > 1 ? { ar: ` (غرفة ${n})`, en: ` (room ${n})` } : { ar: '', en: '' };
+        const row = await tx.doctor.create({ data: { tenantId: tenant.id, nameAr: d.nameAr + room.ar, nameEn: d.nameEn + room.en, titleAr: d.titleAr, titleEn: d.titleEn, poolKey: seats > 1 ? key : null } });
+        doctorIds[key].push(row.id);
+      }
     }
-    const doctor = { id: Object.values(doctorIds)[0] };
+    const doctor = { id: Object.values(doctorIds)[0][0] };
     for (const b of c.branches) {
       const branch = await tx.branch.create({ data: { tenantId: tenant.id, nameAr: b.nameAr, nameEn: b.nameEn, address: b.address, phone: b.phone, isActive: b.isActive ?? true, isPublic: b.isPublic ?? true } });
       if (b.schedule?.length) {
         await tx.doctorSchedule.createMany({
-          data: b.schedule.map(({ doctor: key, ...s }: any) => {
-            const doctorId = key ? doctorIds[key] : doctor.id;
-            if (!doctorId) throw new Error(`Unknown doctor "${key}" in ${c.slug}/${b.nameEn}`);
-            return { tenantId: tenant.id, doctorId, branchId: branch.id, ...s };
+          data: b.schedule.flatMap(({ doctor: key, ...s }: any) => {
+            const ids = key ? doctorIds[key] : [doctor.id];
+            if (!ids) throw new Error(`Unknown doctor "${key}" in ${c.slug}/${b.nameEn}`);
+            return ids.map((doctorId) => ({ tenantId: tenant.id, doctorId, branchId: branch.id, ...s }));
           }),
         });
       }

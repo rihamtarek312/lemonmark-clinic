@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from 'next';
 import { notFound } from 'next/navigation';
 import { dirOf, LOCALES, type Locale } from '@lm/shared';
 import { I18nProvider } from '@/lib/i18n';
-import { SITES } from '@/content/sites/dromaraboali';
+import { SITES } from '@/content/sites';
 import '../globals.css';
 
 export const metadata: Metadata = { title: 'Clinic', robots: { index: false, follow: false } };

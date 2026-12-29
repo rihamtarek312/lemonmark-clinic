@@ -1,16 +1,24 @@
 'use client';
 import Link from 'next/link';
-import { CalendarPlus, MessageCircle, Phone, Radio, UserRound } from 'lucide-react';
+import { CalendarPlus, House, MessageCircle, Phone, Radio, UserRound } from 'lucide-react';
 import type { PublicClinic } from '@lm/shared';
 import { apiFetch } from '@/lib/api';
 import { useAsync } from '@/lib/use-async';
 import { OmarMark } from '@/content/sites/dromaraboali-mark';
-import { SITES, type SiteContent } from '@/content/sites/dromaraboali';
+import { LavaMark } from '@/content/sites/lava-mark';
+import { SITES, type SiteBase } from '@/content/sites';
 import { LocaleSwitch } from '@/components/locale-switch';
 import { useI18n } from '@/lib/i18n';
 import { cn, pick } from '@/lib/utils';
 
-export const siteFor = (slug: string): SiteContent | null => SITES[slug] ?? null;
+export const siteFor = (slug: string): SiteBase | null => SITES[slug] ?? null;
+
+/** The clinic's mark: Dr. Omar's traced logo, or the clinic name set as a wordmark. */
+export function SiteMark({ site, className }: { site: SiteBase; className?: string }) {
+  if (site.mark === 'omar') return <OmarMark className={className} />;
+  if (site.mark === 'lava') return <LavaMark className={className} />;
+  return null;
+}
 
 /** Colors for a clinic's public pages: its own site theme if it has one, else its brand settings. */
 export function siteStyle(slug: string, clinic?: Pick<PublicClinic, 'brandPrimary' | 'publicBackground'> | null): React.CSSProperties {
@@ -35,14 +43,15 @@ export function SiteHeader({ slug, clinicName, current }: { slug: string; clinic
   const tabs = [
     { key: 'book', href: `/${locale}/book/${slug}`, label: ar ? 'احجزي' : 'Book', Icon: CalendarPlus },
     { key: 'track', href: `/${locale}/track/${slug}`, label: ar ? 'تابعي دورك' : 'Your queue', Icon: Radio },
-    ...(s ? [{ key: 'about', href: `/${locale}/clinic/${slug}`, label: ar ? 'عن الدكتور' : 'About', Icon: UserRound }] : []),
-  ] as const;
+    ...(s ? [{ key: 'about', href: `/${locale}/clinic/${slug}`, label: s.layout === 'aesthetic' ? (ar ? 'الرئيسية' : 'Home') : ar ? 'عن الدكتور' : 'About', Icon: s.layout === 'aesthetic' ? House : UserRound }] : []),
+  ];
+  if (s?.layout === 'aesthetic') tabs.unshift(tabs.pop()!);
   return (
     <>
       <header className="sticky top-0 z-20 border-b border-[color-mix(in_srgb,var(--site-ink)_10%,transparent)] bg-[var(--site-bg)]/90 backdrop-blur">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-2 px-4 sm:gap-4 sm:px-5">
-          <Link href={`/${locale}/book/${slug}`} className="flex items-center gap-2.5">
-            {s && <OmarMark className="h-9 w-auto text-[var(--site-ink)]" />}
+          <Link href={s?.layout === 'aesthetic' ? `/${locale}/clinic/${slug}` : `/${locale}/book/${slug}`} className="flex items-center gap-2.5">
+            {s && <SiteMark site={s} className="h-9 w-auto text-[var(--site-ink)]" />}
             <span className="leading-tight">
               <span className="block whitespace-nowrap text-[15px] font-semibold">{s ? pick(s.name, locale) : clinicName}</span>
               {s && <span className="hidden text-[11px] tracking-wide text-[var(--site-gold)] sm:block">{pick(s.tagline, locale)}</span>}
@@ -108,7 +117,7 @@ export function SocialLinks({ slug, className }: { slug: string; className?: str
   ];
   return (
     <div className={cn('flex items-center gap-2', className)}>
-      {items.map(({ href, label, Icon }) => (
+      {items.filter((i) => i.href).map(({ href, label, Icon }) => (
         <a key={label} href={href} target="_blank" rel="noopener noreferrer" aria-label={label} className="grid size-10 place-items-center rounded-full border border-current/20 transition hover:bg-current/10">
           <Icon className="size-[18px]" aria-hidden />
         </a>
@@ -128,7 +137,7 @@ export function SiteFooter({ slug }: { slug: string }) {
   const quick = [
     { href: `/${locale}/book/${slug}`, label: ar ? 'احجزي ميعاد' : 'Book a visit' },
     { href: `/${locale}/track/${slug}`, label: ar ? 'تابعي دورك' : 'Follow your queue' },
-    { href: `/${locale}/clinic/${slug}`, label: ar ? 'عن الطبيب' : 'About the doctor' },
+    { href: `/${locale}/clinic/${slug}`, label: s.layout === 'aesthetic' ? (ar ? 'الرئيسية' : 'Home') : ar ? 'عن الطبيب' : 'About the doctor' },
     { href: `/${locale}/clinic/${slug}#care`, label: ar ? 'الخدمات' : 'Services' },
     { href: `/${locale}/clinic/${slug}#clinics`, label: ar ? 'العيادات والمواعيد' : 'Clinics and hours' },
     { href: `/${locale}/clinic/${slug}#faq`, label: ar ? 'أسئلة شائعة' : 'FAQ' },
@@ -138,12 +147,10 @@ export function SiteFooter({ slug }: { slug: string }) {
       <footer className="bg-[var(--site-ink)] text-[var(--site-bg)]">
         <div className="mx-auto grid max-w-6xl gap-10 px-5 py-14 sm:grid-cols-2 lg:grid-cols-[1.3fr_1fr_0.8fr_1.2fr]">
           <div>
-            <OmarMark className="h-16 w-auto text-[var(--site-bg)]" />
+            <SiteMark site={s} className="h-16 w-auto text-[var(--site-bg)]" />
             <p className="mt-4 text-lg font-semibold">{L(s.name)}</p>
             <p className="text-[13px] font-medium text-[var(--site-gold)]">{L(s.tagline)}</p>
-            <p className="mt-4 max-w-xs text-sm leading-7 opacity-75">
-              {ar ? 'الخصوبة، وبطانة الرحم المهاجرة، وجراحات المناظير، والحمل والولادة — بإشراف طبيب واحد.' : 'Fertility, endometriosis, keyhole surgery, pregnancy and birth — with one doctor throughout.'}
-            </p>
+            <p className="mt-4 max-w-xs text-sm leading-7 opacity-75">{L(s.footerAbout)}</p>
             <SocialLinks slug={slug} className="mt-6" />
           </div>
           <div>
@@ -178,16 +185,16 @@ export function SiteFooter({ slug }: { slug: string }) {
         <div className="border-t border-white/10">
           <div className="mx-auto flex max-w-6xl flex-col gap-2 px-5 py-5 text-xs opacity-60 sm:flex-row sm:justify-between">
             <p>© {new Date().getFullYear()} {L(s.name)} · {ar ? 'جميع الحقوق محفوظة.' : 'All rights reserved.'} {ar ? 'الموقع لا يغني عن الكشف الطبي.' : 'This site does not replace a medical consultation.'}</p>
-            <p dir="ltr">MRCOG · Oxford · Harvard</p>
+            {s.footerNote && <p dir="ltr">{s.footerNote}</p>}
           </div>
         </div>
       </footer>
-      <a
+      {s.links.whatsapp && <a
         href={s.links.whatsapp} target="_blank" rel="noopener noreferrer" aria-label={ar ? 'كلمينا واتساب' : 'WhatsApp us'}
-        className="fixed bottom-20 z-30 grid size-14 place-items-center rounded-full bg-[var(--site-gold)] text-[var(--site-ink)] shadow-lg transition hover:scale-105 ltr:right-5 rtl:left-5 md:bottom-6"
+        className="fixed bottom-28 z-30 grid size-14 place-items-center rounded-full bg-[var(--site-gold)] text-[var(--site-ink)] shadow-lg transition hover:scale-105 ltr:right-5 rtl:left-5 md:bottom-6"
       >
         <MessageCircle className="size-6" aria-hidden />
-      </a>
+      </a>}
     </>
   );
 }

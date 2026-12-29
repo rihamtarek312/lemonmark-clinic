@@ -1,6 +1,4 @@
 {
-  "draft": true,
-  "_todo": "Fill branches (names, addresses, phones, hours), staff per branch, logo and colors, then remove draft.",
   "slug": "lava",
   "nameAr": "عيادات لافا",
   "nameEn": "Lava Clinics",
@@ -8,8 +6,178 @@
   "planCode": "aesthetics",
   "publicBookingRequests": true,
   "showPricesOnline": false,
-  "doctors": [],
-  "branches": [],
+  "doctors": [
+    {
+      "key": "gleem",
+      "nameAr": "فريق لافا — جليم",
+      "nameEn": "Lava team — Gleem",
+      "titleAr": "ليزر وديرما وعناية بالبشرة",
+      "titleEn": "Laser, derma and skin care",
+      "seats": 3
+    },
+    {
+      "key": "sidibishr",
+      "nameAr": "فريق لافا — سيدي بشر",
+      "nameEn": "Lava team — Sidi Bishr",
+      "titleAr": "ليزر وديرما وعناية بالبشرة",
+      "titleEn": "Laser, derma and skin care",
+      "seats": 3
+    },
+    {
+      "key": "damanhour",
+      "nameAr": "فريق لافا — دمنهور",
+      "nameEn": "Lava team — Damanhour",
+      "titleAr": "ليزر وديرما وعناية بالبشرة",
+      "titleEn": "Laser, derma and skin care",
+      "seats": 3
+    }
+  ],
+  "branches": [
+    {
+      "nameAr": "جليم",
+      "nameEn": "Gleem",
+      "address": "362 طريق الكورنيش، بعد نفق جليم، فوق السلطان أيوب، برج زهرة البحر، الدور الثاني",
+      "phone": "+201503863102",
+      "schedule": [
+        {
+          "doctor": "gleem",
+          "weekday": 6,
+          "startTime": "10:00",
+          "endTime": "23:00"
+        },
+        {
+          "doctor": "gleem",
+          "weekday": 7,
+          "startTime": "10:00",
+          "endTime": "23:00"
+        },
+        {
+          "doctor": "gleem",
+          "weekday": 1,
+          "startTime": "10:00",
+          "endTime": "23:00"
+        },
+        {
+          "doctor": "gleem",
+          "weekday": 2,
+          "startTime": "10:00",
+          "endTime": "23:00"
+        },
+        {
+          "doctor": "gleem",
+          "weekday": 3,
+          "startTime": "10:00",
+          "endTime": "23:00"
+        },
+        {
+          "doctor": "gleem",
+          "weekday": 4,
+          "startTime": "10:00",
+          "endTime": "23:00"
+        }
+      ]
+    },
+    {
+      "nameAr": "سيدي بشر",
+      "nameEn": "Sidi Bishr",
+      "address": "131 شارع جمال عبد الناصر، بعد إشارة محمد نجيب في اتجاه النفق، أمام رياحين، برج التقوى، الدور الأول",
+      "phone": "+201550349983",
+      "schedule": [
+        {
+          "doctor": "sidibishr",
+          "weekday": 6,
+          "startTime": "10:00",
+          "endTime": "23:00"
+        },
+        {
+          "doctor": "sidibishr",
+          "weekday": 7,
+          "startTime": "10:00",
+          "endTime": "23:00"
+        },
+        {
+          "doctor": "sidibishr",
+          "weekday": 1,
+          "startTime": "10:00",
+          "endTime": "23:00"
+        },
+        {
+          "doctor": "sidibishr",
+          "weekday": 2,
+          "startTime": "10:00",
+          "endTime": "23:00"
+        },
+        {
+          "doctor": "sidibishr",
+          "weekday": 3,
+          "startTime": "10:00",
+          "endTime": "23:00"
+        },
+        {
+          "doctor": "sidibishr",
+          "weekday": 4,
+          "startTime": "10:00",
+          "endTime": "23:00"
+        },
+        {
+          "doctor": "sidibishr",
+          "weekday": 5,
+          "startTime": "10:00",
+          "endTime": "23:00"
+        }
+      ]
+    },
+    {
+      "nameAr": "دمنهور",
+      "nameEn": "Damanhour",
+      "address": "شارع عبد السلام الشاذلي، أعلى فرع بلبن، الدور الثالث",
+      "phone": "+201556749983",
+      "schedule": [
+        {
+          "doctor": "damanhour",
+          "weekday": 6,
+          "startTime": "10:00",
+          "endTime": "23:00"
+        },
+        {
+          "doctor": "damanhour",
+          "weekday": 7,
+          "startTime": "10:00",
+          "endTime": "23:00"
+        },
+        {
+          "doctor": "damanhour",
+          "weekday": 1,
+          "startTime": "10:00",
+          "endTime": "23:00"
+        },
+        {
+          "doctor": "damanhour",
+          "weekday": 2,
+          "startTime": "10:00",
+          "endTime": "23:00"
+        },
+        {
+          "doctor": "damanhour",
+          "weekday": 3,
+          "startTime": "10:00",
+          "endTime": "23:00"
+        },
+        {
+          "doctor": "damanhour",
+          "weekday": 4,
+          "startTime": "10:00",
+          "endTime": "23:00"
+        },
+        {
+          "doctor": "damanhour",
+          "weekday": 5,
+          "startTime": "10:00",
+          "endTime": "23:00"
+        }
+      ]
+    }
+  ],
   "services": [
     {
       "categoryAr": "ليزر",
@@ -17,14 +185,6 @@
       "nameAr": "إزالة الشعر بالليزر",
       "nameEn": "Laser hair removal",
       "durationMinutes": 30,
-      "priceEgp": 0
-    },
-    {
-      "categoryAr": "ليزر",
-      "categoryEn": "Laser",
-      "nameAr": "ليزر فراكشنال",
-      "nameEn": "Fractional laser",
-      "durationMinutes": 45,
       "priceEgp": 0
     },
     {
@@ -163,5 +323,6 @@
       "durationMinutes": 45,
       "priceEgp": 0
     }
-  ]
+  ],
+  "_note": "Patients book with the branch; reception confirms by phone and assigns the doctor. seats = bookings each branch takes at the same time (3 until Lava confirms)."
 }

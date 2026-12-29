@@ -9,6 +9,10 @@ export type SiteContent = typeof dromaraboali;
 const T = (ar: string, en: string): BilingualText => ({ ar, en });
 
 export const dromaraboali = {
+  layout: 'doctor' as const,
+  mark: 'omar' as const,
+  footerNote: 'MRCOG · Oxford · Harvard',
+  footerAbout: T('الخصوبة، وبطانة الرحم المهاجرة، وجراحات المناظير، والحمل والولادة — بإشراف طبيب واحد.', 'Fertility, endometriosis, keyhole surgery, pregnancy and birth — with one doctor throughout.'),
   theme: { ink: '#1C2C4E', gold: '#D69A45', bg: '#FFFFFF', soft: '#F4F5F8' },
   name: T('د. عمر أبو علي', 'Dr. Omar Aboali'),
   tagline: T('الخصوبة وصحة المرأة', 'Fertility & Women’s Health'),
@@ -85,4 +89,3 @@ export const dromaraboali = {
   ],
 };
 
-export const SITES: Record<string, SiteContent> = { dromaraboali };

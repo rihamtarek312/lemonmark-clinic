@@ -45,6 +45,13 @@ export default function BookingPage({ params }: { params: Promise<{ slug: string
   const catKey = (x: PublicService) => x.category?.en ?? '';
   const categories = [...new Map(serviceList.map((x) => [catKey(x), { key: catKey(x), label: x.category ?? { ar: 'أخرى', en: 'Other' } }])).values()];
   const [category, setCategory] = useState<string | null>(null);
+  // Arriving from the clinic's home page: ?branch=…&category=…&service=… pre-fills the choices.
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    if (q.get('branch')) setBranchId(q.get('branch')!);
+    if (q.get('category')) setCategory(q.get('category'));
+    if (q.get('service')) setServiceId(q.get('service')!);
+  }, []);
   const activeCategory = category ?? categories[0]?.key ?? '';
   // Only the days this doctor is at this branch (next 30 days, up to 12 days shown).
   const days = useMemo(() => {
@@ -135,7 +142,7 @@ export default function BookingPage({ params }: { params: Promise<{ slug: string
     <main className="min-h-dvh pb-20 md:pb-0" style={siteStyle(slug, clinic.data)}>
       <SiteHeader slug={slug} clinicName={clinic.data ? pick(clinic.data.name, locale) : ''} current="book" />
       <div className="mx-auto max-w-2xl px-4 py-8">
-        {step === 'choose' && doctor && (siteFor(slug) || doctor.photoUrl) && (
+        {step === 'choose' && doctor && (siteFor(slug)?.layout === 'doctor' || doctor.photoUrl) && (
           <Link href={siteFor(slug) ? `/${locale}/clinic/${slug}` : '#'} className="mb-8 flex items-center gap-4 rounded-2xl bg-white/60 p-4 ring-1 ring-[var(--site-ink)]/10 transition hover:bg-white">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             {doctor.photoUrl && <img src={doctor.photoUrl} alt="" width={64} height={64} className="size-16 rounded-full object-cover" />}

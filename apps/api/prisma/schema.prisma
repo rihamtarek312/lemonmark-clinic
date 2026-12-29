@@ -251,6 +251,7 @@ model Doctor {
   bioEn         String?
   bioAr         String?
   photoUrl      String?
+  poolKey       String? // seats in one pool show to patients as one bookable option
   credentials   Json               @default("[]") // [{ ar, en }]
   socialLinks   Json               @default("{}") // { instagram, facebook, tiktok, whatsapp, website }
   isBookable    Boolean            @default(true)
