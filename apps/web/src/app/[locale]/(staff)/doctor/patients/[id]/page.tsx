@@ -8,6 +8,7 @@ import type { Chart, History } from '@/components/clinical/types';
 import { PregnancyTab } from '@/components/clinical/pregnancy-tab';
 import { IvfTab } from '@/components/clinical/ivf-tab';
 import { SurgeriesTab, useSurgeryLabels } from '@/components/clinical/surgeries-tab';
+import { hasModule } from '@/components/staff/shell';
 import { useMaritalLabels } from '@/components/patients/marital';
 import { Toggle, useSubmit } from '@/components/admin/forms';
 import { Badge, Button, EmptyState, ErrorNote, Field, Input, Panel, PanelHeader, Select, Skeleton, Table, Td, Th } from '@/components/ui/primitives';
@@ -120,7 +121,7 @@ export default function PatientChart({ params }: { params: Promise<{ id: string 
   const { id } = use(params);
   const { t, locale } = useI18n();
   const router = useRouter();
-  const { api, can } = useSession();
+  const { api, can, catalog } = useSession();
   const chart = useAsync(() => api<Chart>(`/clinical/patients/${id}/chart`), [id]);
   const [tab, setTab] = useState<Tab>('overview');
   const sl = useSurgeryLabels();
@@ -162,7 +163,9 @@ export default function PatientChart({ params }: { params: Promise<{ id: string 
       </div>
 
       <div className="mb-4 flex gap-1 overflow-x-auto border-b border-line" role="tablist">
-        {([['overview', t.clinical.background], ['visits', t.clinical.visits], ['rx', t.clinical.prescriptions], ['labs', t.clinical.labs], ['us', t.clinical.ultrasound], ['surg', sl.tab], ['preg', t.preg.tab], ['ivf', t.ivf.tab]] as [Tab, string][]).map(([k, label]) => (
+        {([['overview', t.clinical.background], ['visits', t.clinical.visits], ['rx', t.clinical.prescriptions], ['labs', t.clinical.labs], ['us', t.clinical.ultrasound], ['surg', sl.tab], ['preg', t.preg.tab], ['ivf', t.ivf.tab]] as [Tab, string][])
+          .filter(([k]) => hasModule(catalog, ({ surg: 'surgeries', preg: 'pregnancy', ivf: 'ivf' } as Record<string, string>)[k] ?? 'emr'))
+          .map(([k, label]) => (
           <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={cn('-mb-px whitespace-nowrap border-b-2 border-transparent px-3 py-2 text-sm text-muted', tab === k && 'border-primary font-medium text-ink')}>{label}</button>
         ))}
       </div>

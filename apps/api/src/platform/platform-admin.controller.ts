@@ -8,7 +8,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { Conflict, NotFound, isUniqueViolation } from '../common/errors';
 
-export const MODULES = ['booking', 'queue', 'emr', 'pregnancy', 'ivf', 'finance', 'crm'] as const;
+export const MODULES = ['booking', 'queue', 'emr', 'pregnancy', 'ivf', 'surgeries', 'finance', 'crm'] as const;
 
 const PlanIn = z.object({
   code: z.string().regex(/^[a-z][a-z0-9-]{1,30}$/),

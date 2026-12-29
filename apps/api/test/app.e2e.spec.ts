@@ -530,7 +530,7 @@ describe('Pregnancy and IVF modules', () => {
 
     // Clinic A's plan has only booking + queue.
     expect((await api(app).post(`/v1/clinical/patients/${pid}/pregnancies`).set(h).send({})).body.error.code).toBe('MODULE_DISABLED');
-    await api(app).patch(`/v1/platform/tenants/${A.tenantId}/modules`).set(auth(saas)).send({ modules: ['booking', 'queue', 'emr', 'pregnancy', 'ivf'] });
+    await api(app).patch(`/v1/platform/tenants/${A.tenantId}/modules`).set(auth(saas)).send({ modules: ['booking', 'queue', 'emr', 'pregnancy', 'ivf', 'surgeries'] });
 
     // Pregnancy: LMP gives only a suggestion; GA appears once a clinician confirms the EDD.
     const lmp = DateTime.now().minus({ weeks: 10 }).toISODate()!;
@@ -755,6 +755,19 @@ describe('Website booking requests (no SMS)', () => {
     // Both rooms taken now.
     expect((await open()).some((x) => x.startAt === s.startAt)).toBe(false);
     expect((await api(app).post(`/v1/public/clinics/${A.slug}/booking-requests`).send({ ...body, phone: '01011110003' })).status).toBe(409);
+  });
+});
+
+describe('Surgeries module', () => {
+  it('is listed for the clinic and refused when the clinic does not have it', async () => {
+    const saas = (await login(app, 'saas@test.local')).accessToken;
+    await api(app).patch(`/v1/platform/tenants/${B.tenantId}/modules`).set(auth(saas)).send({ modules: ['booking', 'queue', 'emr', 'surgeries'] });
+    const cat = await api(app).get('/v1/clinic/catalog').set(auth(B.ownerToken, B.tenantId));
+    expect(cat.body.tenant.modules).toContain('surgeries');
+    await api(app).patch(`/v1/platform/tenants/${B.tenantId}/modules`).set(auth(saas)).send({ modules: ['booking', 'queue', 'emr'] });
+    expect((await api(app).get('/v1/clinic/catalog').set(auth(B.ownerToken, B.tenantId))).body.tenant.modules).not.toContain('surgeries');
+    const r = await api(app).get('/v1/surgeries/schedule').query({ from: '2026-01-01', to: '2026-01-31' }).set(auth(B.ownerToken, B.tenantId));
+    expect(r.body.error?.code).toBe('MODULE_DISABLED');
   });
 });
 

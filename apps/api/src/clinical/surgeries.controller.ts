@@ -46,7 +46,7 @@ export class SurgeriesController {
   @Get('patients/:patientId')
   list(@CurrentTenant() t: TenantContext, @Param('patientId', ParseUUIDPipe) patientId: string) {
     return this.db.withTenant(t.tenantId, async (tx) => {
-      await requireModule(tx, t.tenantId, 'emr');
+      await requireModule(tx, t.tenantId, 'surgeries');
       return tx.surgery.findMany({ where: { tenantId: t.tenantId, patientId }, orderBy: [{ scheduledAt: 'desc' }, { createdAt: 'desc' }] });
     });
   }
@@ -56,7 +56,7 @@ export class SurgeriesController {
   @ApiZodBody(SurgeryIn)
   create(@CurrentTenant() t: TenantContext, @CurrentPrincipal() p: Principal, @Param('patientId', ParseUUIDPipe) patientId: string, @ZBody(SurgeryIn) b: z.infer<typeof SurgeryIn>) {
     return this.db.withTenant(t.tenantId, async (tx) => {
-      await requireModule(tx, t.tenantId, 'emr');
+      await requireModule(tx, t.tenantId, 'surgeries');
       const patient = await tx.patient.findFirst({ where: { tenantId: t.tenantId, id: patientId }, select: { id: true } });
       if (!patient) throw NotFound('Patient');
       const doctorId = b.doctorId
@@ -108,7 +108,7 @@ export class SurgeriesController {
   @ApiZodQuery(ScheduleQuery)
   schedule(@CurrentTenant() t: TenantContext, @ZQuery(ScheduleQuery) q: z.infer<typeof ScheduleQuery>) {
     return this.db.withTenant(t.tenantId, async (tx) => {
-      await requireModule(tx, t.tenantId, 'emr');
+      await requireModule(tx, t.tenantId, 'surgeries');
       const tz = (await tx.tenant.findUniqueOrThrow({ where: { id: t.tenantId }, select: { timezone: true } })).timezone;
       return tx.surgery.findMany({
         where: {

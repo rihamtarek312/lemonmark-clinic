@@ -45,8 +45,9 @@ async function main() {
 
   const plans = [
     { code: 'starter', nameEn: 'Starter', nameAr: 'المبتدئ', priceEgp: 2500, maxDoctors: 1, maxBranches: 1, maxStaff: 6, modules: ['booking', 'queue'] },
-    { code: 'clinic', nameEn: 'Clinic', nameAr: 'العيادة', priceEgp: 6000, maxDoctors: 3, maxBranches: 2, maxStaff: 20, modules: ['booking', 'queue', 'emr', 'pregnancy', 'finance', 'crm'] },
-    { code: 'fertility', nameEn: 'Fertility Center', nameAr: 'مركز الخصوبة', priceEgp: 15000, maxDoctors: 10, maxBranches: 5, maxStaff: 60, modules: ['booking', 'queue', 'emr', 'pregnancy', 'ivf', 'finance', 'crm'] },
+    { code: 'clinic', nameEn: 'Clinic', nameAr: 'العيادة', priceEgp: 6000, maxDoctors: 3, maxBranches: 2, maxStaff: 20, modules: ['booking', 'queue', 'emr', 'pregnancy', 'surgeries', 'finance', 'crm'] },
+    { code: 'aesthetics', nameEn: 'Laser and Aesthetics', nameAr: 'الليزر والتجميل', priceEgp: 12000, maxDoctors: 20, maxBranches: 6, maxStaff: 80, modules: ['booking', 'queue', 'emr', 'finance', 'crm'] },
+    { code: 'fertility', nameEn: 'Fertility Center', nameAr: 'مركز الخصوبة', priceEgp: 15000, maxDoctors: 10, maxBranches: 5, maxStaff: 60, modules: ['booking', 'queue', 'emr', 'pregnancy', 'ivf', 'surgeries', 'finance', 'crm'] },
   ];
   for (const p of plans) {
     await db.subscriptionPlan.upsert({ where: { code: p.code }, update: p, create: { ...p, billingPeriod: 'MONTHLY' } });

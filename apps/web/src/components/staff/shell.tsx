@@ -25,8 +25,8 @@ export function StaffShell({ children }: { children: React.ReactNode }) {
     { href: 'appointments/new', label: t.nav.newAppointment, icon: CalendarPlus, perm: P.APPOINTMENT_MANAGE },
     { href: 'patients', label: t.nav.patients, icon: Users, perm: P.PATIENT_DEMOGRAPHICS_READ },
     { href: 'waiting-list', label: t.nav.waitingList, icon: ClipboardList, perm: P.APPOINTMENT_READ },
-    { href: 'surgeries', label: locale === 'ar' ? 'جدول العمليات' : 'Operating list', icon: Scissors, perm: P.APPOINTMENT_READ },
-  ].filter((i) => s.can(i.perm));
+    { href: 'surgeries', label: locale === 'ar' ? 'جدول العمليات' : 'Operating list', icon: Scissors, perm: P.APPOINTMENT_READ, module: 'surgeries' },
+  ].filter((i) => s.can(i.perm) && (!('module' in i) || hasModule(s.catalog, i.module as string)));
   const finNav = [
     { href: 'finance/invoices', label: fin.invoices, icon: Receipt, perm: P.BILLING_COLLECT },
     { href: 'finance/cashier', label: fin.cashier, icon: Wallet, perm: P.BILLING_COLLECT },
@@ -160,4 +160,9 @@ export function PageHeader({ title, sub, actions }: { title: string; sub?: React
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
     </div>
   );
+}
+
+/** Whether the clinic's plan includes a module (e.g. "surgeries"). Until the catalog loads, assume yes. */
+export function hasModule(catalog: { tenant: { modules?: string[] } } | null | undefined, key: string) {
+  return !catalog?.tenant.modules || catalog.tenant.modules.includes(key);
 }

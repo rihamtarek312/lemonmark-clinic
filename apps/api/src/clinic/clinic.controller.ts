@@ -56,15 +56,16 @@ export class ClinicController {
   @Get('catalog')
   catalog(@CurrentTenant() t: TenantContext) {
     return this.db.withTenant(t.tenantId, async (tx) => {
-      const [tenant, settings, branches, doctors, services] = await Promise.all([
+      const [tenant, settings, branches, doctors, services, flags] = await Promise.all([
         tx.tenant.findUniqueOrThrow({ where: { id: t.tenantId } }),
         tx.tenantSettings.findUnique({ where: { tenantId: t.tenantId } }),
         tx.branch.findMany({ where: { tenantId: t.tenantId }, orderBy: { createdAt: 'asc' } }),
         tx.doctor.findMany({ where: { tenantId: t.tenantId }, include: { services: true, schedules: true }, orderBy: { createdAt: 'asc' } }),
         tx.service.findMany({ where: { tenantId: t.tenantId }, orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }] }),
+        tx.featureFlag.findMany({ where: { tenantId: t.tenantId, enabled: true }, select: { key: true } }),
       ]);
       return {
-        tenant: { id: tenant.id, slug: tenant.slug, clinicCode: tenant.clinicCode, name: { ar: tenant.nameAr, en: tenant.nameEn }, status: tenant.status, timezone: tenant.timezone, currency: tenant.currency, brandPrimary: tenant.brandPrimary, brandSecondary: tenant.brandSecondary, background: tenant.publicBackground ?? '#FFFFFF', logoUrl: tenant.logoUrl, setupCompleted: !!tenant.setupCompletedAt },
+        tenant: { id: tenant.id, slug: tenant.slug, clinicCode: tenant.clinicCode, name: { ar: tenant.nameAr, en: tenant.nameEn }, status: tenant.status, timezone: tenant.timezone, currency: tenant.currency, brandPrimary: tenant.brandPrimary, brandSecondary: tenant.brandSecondary, background: tenant.publicBackground ?? '#FFFFFF', logoUrl: tenant.logoUrl, setupCompleted: !!tenant.setupCompletedAt, modules: flags.map((f) => f.key) },
         settings,
         branches: branches.map((b) => ({ id: b.id, name: { ar: b.nameAr, en: b.nameEn }, address: b.address, phone: b.phone, isActive: b.isActive, isPublic: b.isPublic })),
         doctors: doctors.map((d) => ({
